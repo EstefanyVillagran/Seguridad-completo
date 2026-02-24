@@ -3,14 +3,8 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-<<<<<<< HEAD
     "practica2": {
       "projectType": "application",
-=======
-    "ERP": {
-      "projectType": "application",
-      "schematics": {},
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
       "root": "",
       "sourceRoot": "src",
       "prefix": "app",
@@ -19,85 +13,39 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
-<<<<<<< HEAD
             "polyfills": ["zone.js"],
-=======
-            "polyfills": [
-              "zone.js"
-            ],
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {
                 "glob": "**/*",
-<<<<<<< HEAD
                 "input": "src/assets",
                 "output": "assets"
               }
             ],
             "styles": [
               "node_modules/primeicons/primeicons.css",
-=======
-                "input": "public"
-              }
-            ],
-
-            "styles": [
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
               "src/styles.css"
             ]
           },
           "configurations": {
             "production": {
-<<<<<<< HEAD
-=======
-              "budgets": [
-                {
-                  "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
-                },
-                {
-                  "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
-                  "maximumError": "8kB"
-                }
-              ],
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
               "outputHashing": "all"
             },
             "development": {
               "optimization": false,
-<<<<<<< HEAD
               "sourceMap": true
             }
           },
           "defaultConfiguration": "development"
-=======
-              "extractLicenses": false,
-              "sourceMap": true
-            }
-          },
-          "defaultConfiguration": "production"
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
         },
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-<<<<<<< HEAD
               "buildTarget": "practica2:build:production"
             },
             "development": {
               "buildTarget": "practica2:build:development"
-            }
-          },
-          "defaultConfiguration": "development"
-=======
-              "buildTarget": "ERP:build:production"
-            },
-            "development": {
-              "buildTarget": "ERP:build:development"
             }
           },
           "defaultConfiguration": "development"
@@ -116,14 +64,14 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "src/assets",
+                "output": "assets"
               }
             ],
             "styles": [
               "src/styles.css"
             ]
           }
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
         }
       }
     }
@@ -131,8 +79,4 @@
   "cli": {
     "analytics": false
   }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
