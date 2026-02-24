@@ -1,5 +1,9 @@
 {
+<<<<<<< HEAD
   "name": "practica2",
+=======
+  "name": "erp",
+>>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
@@ -22,14 +26,21 @@
   },
   "private": true,
   "dependencies": {
+<<<<<<< HEAD
     "@angular/animations": "^20.3.16",
+=======
+>>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
     "@angular/common": "^20.3.0",
     "@angular/compiler": "^20.3.0",
     "@angular/core": "^20.3.0",
     "@angular/forms": "^20.3.0",
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
+<<<<<<< HEAD
     "@primeng/themes": "^21.0.4",
+=======
+    "@primeuix/themes": "^2.0.3",
+>>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
     "primeicons": "^7.0.0",
     "primeng": "^20.4.0",
     "rxjs": "~7.8.0",

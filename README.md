@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 # Practica2
+=======
+# ERP
+>>>>>>> 38bdd5c1bc4422b6a59e246ea72f2a66cedfde6b
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.16.
 
