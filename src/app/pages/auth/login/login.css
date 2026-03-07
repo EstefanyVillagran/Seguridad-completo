@@ -1,0 +1,189 @@
+/** Wrapper principal **/
+.login-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: linear-gradient(135deg, rgba(124,58,237,0.02) 0%, rgba(6,182,212,0.02) 100%);
+}
+
+/** Card principal **/
+.login-card {
+  width: 100%;
+  max-width: 450px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  padding: 3rem;
+  animation: slideUp 0.3s ease;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/** Header **/
+.card-header {
+  text-align: center;
+  margin-bottom: 2rem;
+  border-bottom: 2px solid #f3f4f6;
+  padding-bottom: 1.5rem;
+}
+
+.header-icon {
+  font-size: 2.5rem;
+  color: var(--accent-color);
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.card-header h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1f2937;
+  margin: 0;
+}
+
+/* colorful header background */
+.login-card .card-header {
+  background: linear-gradient(90deg, rgba(124,58,237,0.08), rgba(6,182,212,0.06));
+  border-radius: 12px 12px 8px 8px;
+}
+
+/** Stepper **/
+.stepper-container {
+  margin: 1.5rem 0;
+}
+
+.step-content {
+  padding: 1.5rem 0;
+}
+
+/** Fields **/
+.field-group {
+  margin-bottom: 1.5rem;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 0.75rem;
+  font-size: 0.95rem;
+}
+
+.field-input {
+  width: 100% !important;
+  border-radius: 8px !important;
+  border: 1.5px solid #d1d5db !important;
+  padding: 0.875rem 1rem !important;
+  font-size: 1rem;
+  transition: all 0.2s ease;
+}
+
+.field-input:focus {
+  border-color: var(--primary-color) !important;
+  box-shadow: 0 0 0 4px rgba(124,58,237,0.12) !important;
+}
+
+.error-text {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: #dc2626;
+}
+
+/** Forgot section **/
+.forgot-section {
+  text-align: center;
+}
+
+.forgot-link {
+  color: var(--primary-color);
+  text-decoration: none;
+  font-size: 0.9rem;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.forgot-link:hover {
+  color: color-mix(in srgb, var(--primary-color) 75%, #000 25%);
+  text-decoration: underline;
+}
+
+.forgot-link i {
+  margin-right: 0.5rem;
+}
+
+/** Buttons group **/
+.button-group {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.btn-full {
+  flex: 1;
+}
+
+.btn-secondary {
+  flex: 0.5;
+}
+
+/* Estilos para botones globales dentro del login */
+.login-card ::ng-deep .p-button {
+  border-radius: 8px;
+  padding: 0.875rem 1.5rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.login-card ::ng-deep .p-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.login-card ::ng-deep .p-button:active {
+  transform: translateY(0);
+}
+
+.login-card ::ng-deep .p-stepper .p-step-header {
+  border-radius: 50%;
+}
+
+.login-card ::ng-deep .p-step-header.p-highlight {
+  background-color: var(--primary-color) !important;
+}
+
+.login-card ::ng-deep .p-step-header.p-completed {
+  background-color: var(--secondary-color) !important;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .login-card {
+    padding: 1.5rem;
+  }
+
+  .card-header h2 {
+    font-size: 1.5rem;
+  }
+
+  .button-group {
+    flex-direction: column;
+  }
+
+  .btn-secondary {
+    flex: 1;
+  }
+}
+
