@@ -2,12 +2,17 @@
 	padding: 2rem;
 	background: linear-gradient(135deg, rgba(124,58,237,0.02) 0%, rgba(6,182,212,0.02) 100%);
 	min-height: calc(100vh - 4rem);
+	border: 1px solid #dbe7f2;
+	border-radius: 16px;
+	box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06);
 }
 
 .groups-header {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	gap: 1rem;
+	flex-wrap: wrap;
 	margin-bottom: 2rem;
 }
 
@@ -15,6 +20,70 @@
 	font-size: 2rem;
 	color: #0f172a;
 	margin: 0;
+}
+
+.groups-header p {
+	margin: 0.35rem 0 0;
+	color: #475569;
+}
+
+.groups-layout {
+	display: grid;
+	grid-template-columns: 1fr 1.25fr;
+	gap: 1rem;
+	align-items: start;
+}
+
+.left-panel,
+.right-panel {
+	border: 1px solid #dbe7f2;
+	box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
+}
+
+.group-link {
+	padding: 0 !important;
+	font-weight: 700;
+	color: #0f172a !important;
+	text-decoration: none;
+}
+
+.group-description {
+	font-size: 0.84rem;
+	color: #64748b;
+	margin-top: 0.2rem;
+}
+
+.active-row {
+	background: #f0f9ff !important;
+}
+
+.config-row {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	margin-bottom: 1rem;
+}
+
+.config-row label {
+	font-size: 0.9rem;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.inline-controls {
+	display: flex;
+	gap: 0.55rem;
+	align-items: center;
+}
+
+.inline-controls input {
+	flex: 1;
+}
+
+.users-title {
+	font-size: 1rem;
+	color: #0f172a;
+	margin: 1rem 0 0.65rem;
 }
 
 .nivel-badge {
@@ -73,4 +142,23 @@
 	border-radius: 8px;
 	border: 1px solid #d1d5db;
 	padding: 0.6rem;
+}
+
+@media (max-width: 960px) {
+	.groups-container {
+		padding: 1rem;
+	}
+
+	.groups-layout {
+		grid-template-columns: 1fr;
+	}
+
+	.groups-header h1 {
+		font-size: 1.5rem;
+	}
+
+	.inline-controls {
+		flex-direction: column;
+		align-items: stretch;
+	}
 }

@@ -1,6 +1,252 @@
-<div class="home-container">
-  <p-card header="Bienvenido Usuario" styleClass="p-shadow-3">
-    <p>Gracias por acceder a la aplicación. Puedes navegar por las diferentes secciones usando el menú lateral.</p>
-    <p>Si necesitas ayuda, no dudes en contactar al soporte técnico.</p>
-    <p>¡Disfruta tu experiencia!</p>
+<p-toast></p-toast>
+
+<div *ngIf="isLoading" class="loading-overlay">
+  <p-progressSpinner></p-progressSpinner>
+</div>
+
+<div class="home-container" *ngIf="!isLoading && !canViewGroups">
+  <p-card styleClass="selector-card">
+    <ng-template pTemplate="title">Bienvenido {{ currentUsername }}!</ng-template>
+    <ng-template pTemplate="subtitle">Selecciona una opción para continuar.</ng-template>
+
+    <div class="simple-actions">
+      <button
+        *ifHasPermission="permissions.TICKETS_VIEW"
+        pButton
+        label="Ir a Tickets"
+        icon="pi pi-ticket"
+        class="p-button-primary"
+        routerLink="/tickets"
+      ></button>
+
+      <button
+        pButton
+        label="Ir a Mi Perfil"
+        icon="pi pi-user"
+        class="p-button-outlined"
+        routerLink="/profile"
+      ></button>
+    </div>
   </p-card>
+</div>
+
+<div class="home-container" *ngIf="!isLoading && canViewGroups && !selectedGroup">
+  <p-card styleClass="selector-card">
+    <ng-template pTemplate="title">Selecciona tu grupo de trabajo</ng-template>
+    <ng-template pTemplate="subtitle">Escoge el espacio al que quieres entrar para abrir su dashboard.</ng-template>
+
+    <div class="group-grid">
+      <div
+        class="group-item"
+        *ngFor="let group of groups"
+        (click)="selectGroup(group)"
+        [ngStyle]="{ 'border-color': group.color }"
+      >
+        <div class="group-item-header" [ngStyle]="{ 'background-color': group.color }">
+          <h3>{{ group.name }}</h3>
+        </div>
+        <div class="group-item-body">
+          <p>{{ group.description }}</p>
+          <span class="llm-chip" [ngStyle]="{ 'background-color': group.color }">
+            Espacio de trabajo
+          </span>
+        </div>
+      </div>
+    </div>
+  </p-card>
+</div>
+
+<div class="home-container" *ngIf="!isLoading && canViewGroups && selectedGroup">
+  <!-- Header del Dashboard -->
+  <div class="dashboard-header">
+    <div class="dashboard-title-row">
+      <h2>Dashboard: {{ selectedGroup.name }}</h2>
+      <span class="llm-badge" [ngStyle]="{ 'background-color': selectedGroup.color }">
+        Grupo activo
+      </span>
+    </div>
+    <div class="dashboard-actions">
+      <button
+        pButton
+        label="Cambiar Grupo"
+        icon="pi pi-refresh"
+        class="p-button-outlined"
+        (click)="clearSelectedGroup()">
+      </button>
+      <button
+        *ifHasPermission="permissions.TICKETS_ADD"
+        pButton
+        label="Crear Ticket"
+        icon="pi pi-plus"
+        class="p-button-success"
+        (click)="createTicket()">
+      </button>
+    </div>
+  </div>
+
+  <!-- Resumen de Tickets (Estilo Kanban) -->
+  <div class="ticket-summary">
+    <p-card header="Total" subheader="{{ totalTickets }} tickets" styleClass="status-card status-total">
+      <div class="status-icon">
+        <i class="pi pi-chart-bar"></i>
+      </div>
+    </p-card>
+    <p-card header="Pendiente" subheader="{{ pendingCount }} tickets" styleClass="status-card status-pending">
+      <div class="status-icon">
+        <i class="pi pi-inbox"></i>
+      </div>
+    </p-card>
+    <p-card header="En Progreso" subheader="{{ inProgressCount }} tickets" styleClass="status-card status-progress">
+      <div class="status-icon">
+        <i class="pi pi-spin pi-spinner"></i>
+      </div>
+    </p-card>
+    <p-card header="Hecho" subheader="{{ doneCount }} tickets" styleClass="status-card status-done">
+      <div class="status-icon">
+        <i class="pi pi-check-circle"></i>
+      </div>
+    </p-card>
+    <p-card header="Bloqueado" subheader="{{ blockedCount }} tickets" styleClass="status-card status-blocked">
+      <div class="status-icon">
+        <i class="pi pi-ban"></i>
+      </div>
+    </p-card>
+  </div>
+
+  <div class="kanban-filters">
+    <button
+      *ngFor="let status of statusFilters"
+      pButton
+      type="button"
+      [label]="status"
+      [severity]="selectedStatusFilter === status ? 'primary' : 'secondary'"
+      [outlined]="selectedStatusFilter !== status"
+      class="p-button-sm"
+      (click)="setStatusFilter(status)">
+    </button>
+  </div>
+
+  <div class="kanban-board">
+    <div class="kanban-column pending">
+      <div class="kanban-header">
+        <h3>Pendiente</h3>
+        <span>{{ pendingCount }}</span>
+      </div>
+      <div class="kanban-list">
+        <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Pendiente')">
+          <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="kanban-column progress">
+      <div class="kanban-header">
+        <h3>En Progreso</h3>
+        <span>{{ inProgressCount }}</span>
+      </div>
+      <div class="kanban-list">
+        <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('En Progreso')">
+          <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="kanban-column done">
+      <div class="kanban-header">
+        <h3>Hecho</h3>
+        <span>{{ doneCount }}</span>
+      </div>
+      <div class="kanban-list">
+        <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Hecho')">
+          <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="kanban-column blocked">
+      <div class="kanban-header">
+        <h3>Bloqueado</h3>
+        <span>{{ blockedCount }}</span>
+      </div>
+      <div class="kanban-list">
+        <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Bloqueado')">
+          <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="recent-tickets mt-5">
+    <p-card>
+      <ng-template pTemplate="title">
+        Tickets Asignados a Ti ({{ assignedTickets.length }})
+      </ng-template>
+      <p-table [value]="assignedTickets" [tableStyle]="{ 'min-width': '35rem' }">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>ID</th>
+            <th>Título</th>
+            <th>Estado</th>
+            <th>Creado</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-ticket>
+          <tr>
+            <td>#{{ ticket.id }}</td>
+            <td>{{ ticket.title }}</td>
+            <td>
+              <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+            </td>
+            <td>{{ ticket.createdAt | date:'short' }}</td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="4">No tienes tickets asignados en este grupo.</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </p-card>
+  </div>
+
+  <!-- Lista de Tickets Recientes -->
+  <div class="recent-tickets mt-5">
+    <p-card>
+      <ng-template pTemplate="title">
+        Tickets Recientes ({{ totalTickets }} en total)
+      </ng-template>
+      <p-table [value]="recentTickets" [tableStyle]="{ 'min-width': '50rem' }">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>ID</th>
+            <th>Título</th>
+            <th>Asignado a</th>
+            <th>Estado</th>
+            <th>Creado</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-ticket>
+          <tr>
+            <td>#{{ ticket.id }}</td>
+            <td>{{ ticket.title }}</td>
+            <td>{{ ticket.assignee || 'Sin asignar' }}</td>
+            <td>
+              <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+            </td>
+            <td>{{ ticket.createdAt | date:'short' }}</td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="5">No hay tickets recientes en este grupo.</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </p-card>
+  </div>
+</div>
+

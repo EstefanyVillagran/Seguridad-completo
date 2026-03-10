@@ -1,1 +1,155 @@
-<p>user works!</p>
+<p-toast></p-toast>
+
+<div class="card fade-in">
+  <h2 class="mb-3">Gestión de Usuarios</h2>
+  <p class="mb-4">Administra usuarios y permisos del sistema.</p>
+
+  <div class="flex gap-2 mb-3">
+    <!-- Solo visible si tiene permiso de AGREGAR -->
+    <button
+      *ifHasPermission="permissions.USERS_ADD"
+      pButton
+      label="Nuevo Usuario"
+      icon="pi pi-plus"
+      class="p-button-success"
+      (click)="openNewUserDialog()"
+    ></button>
+  </div>
+
+  <p-table [value]="users" [tableStyle]="{ 'min-width': '50rem' }">
+    <ng-template pTemplate="header">
+      <tr>
+        <th>ID</th>
+        <th>Usuario</th>
+        <th>Email</th>
+        <th>Tipo</th>
+        <th>Permisos</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-user>
+      <tr>
+        <td>{{ user.userId }}</td>
+        <td>{{ user.username }}</td>
+        <td>{{ user.email }}</td>
+        <td>
+          <p-tag [value]="getUserTypeLabel(user)" [severity]="getUserTypeSeverity(user)"></p-tag>
+        </td>
+        <td>
+          <span class="permission-count">{{ user.permissions.length }} permisos</span>
+        </td>
+        <td>
+          <p-tag [value]="user.status" [severity]="user.status === 'Activo' ? 'success' : 'danger'"></p-tag>
+        </td>
+        <td>
+          <div class="flex gap-2">
+            <button
+              *ifHasPermission="permissions.USERS_EDIT"
+              pButton
+              icon="pi pi-pencil"
+              class="p-button-rounded p-button-warning p-button-text"
+              aria-label="Editar"
+              (click)="editUser(user)"
+              pTooltip="Editar usuario"
+              tooltipPosition="top"
+            ></button>
+            <button
+              *ifHasPermission="permissions.USERS_EDIT"
+              pButton
+              icon="pi pi-shield"
+              class="p-button-rounded p-button-info p-button-text"
+              aria-label="Gestionar permisos"
+              (click)="openPermissionsDialog(user)"
+              pTooltip="Gestionar permisos"
+              tooltipPosition="top"
+            ></button>
+            <button
+              *ifHasPermission="permissions.USERS_DELETE"
+              pButton
+              icon="pi pi-trash"
+              class="p-button-rounded p-button-danger p-button-text"
+              aria-label="Eliminar"
+              (click)="deleteUser(user)"
+              pTooltip="Eliminar usuario"
+              tooltipPosition="top"
+              [disabled]="isSuperAdmin(user)"
+            ></button>
+          </div>
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Diálogo de Crear/Editar Usuario -->
+<p-dialog
+  [(visible)]="displayUserDialog"
+  [modal]="true"
+  [style]="{ width: '600px' }"
+  [header]="isNewUser ? 'Crear Usuario' : 'Editar Usuario'"
+>
+  <div class="user-form">
+    <div class="form-field">
+      <label for="username">Usuario *</label>
+      <input id="username" pInputText [(ngModel)]="formModel.username" placeholder="Nombre de usuario" />
+    </div>
+
+    <div class="form-field">
+      <label for="email">Email *</label>
+      <input id="email" pInputText [(ngModel)]="formModel.email" placeholder="correo@empresa.com" />
+    </div>
+
+    <div class="form-field">
+      <small class="text-muted">No hay roles predefinidos. Este usuario se gestionará por permisos.</small>
+    </div>
+
+    <div class="form-field">
+      <label for="status">Estado</label>
+      <p-select
+        inputId="status"
+        [options]="statusOptions"
+        optionLabel="label"
+        optionValue="value"
+        [(ngModel)]="formModel.status"
+      ></p-select>
+    </div>
+  </div>
+
+  <ng-template pTemplate="footer">
+    <button pButton label="Cancelar" severity="secondary" (click)="hideDialog()"></button>
+    <button pButton label="Guardar" icon="pi pi-check" (click)="saveUser()"></button>
+  </ng-template>
+</p-dialog>
+
+<!-- Diálogo de Gestión de Permisos -->
+<p-dialog
+  [(visible)]="displayPermissionsDialog"
+  [modal]="true"
+  [style]="{ width: '700px' }"
+  [header]="'Gestionar permisos: ' + (selectedUser?.username || '')"
+>
+  <div class="permissions-form">
+    <p class="info-text">Selecciona los permisos que deseas asignar. Los permisos se aplicarán inmediatamente.</p>
+
+    <div class="permissions-grid">
+      <div class="permission-group" *ngFor="let permission of allPermissions">
+        <p-checkbox
+          [(ngModel)]="permissionToggles[permission]"
+          [inputId]="permission"
+          [binary]="true"
+        ></p-checkbox>
+        <label [for]="permission" class="permission-label">{{ permission }}</label>
+      </div>
+    </div>
+
+    <div class="permission-summary">
+      <strong>Total de permisos seleccionados: {{ getSelectedPermissionsCount() }}</strong>
+    </div>
+  </div>
+
+  <ng-template pTemplate="footer">
+    <button pButton label="Cancelar" severity="secondary" (click)="hidePermissionsDialog()"></button>
+    <button pButton label="Guardar" icon="pi pi-check" (click)="savePermissions()"></button>
+  </ng-template>
+</p-dialog>

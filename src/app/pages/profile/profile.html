@@ -103,4 +103,48 @@
       </div>
     </div>
   </p-card>
+
+  <div class="summary-grid">
+    <p-card styleClass="summary-card pending-card">
+      <div class="summary-title">Pendientes</div>
+      <div class="summary-value">{{ pendingCount }}</div>
+    </p-card>
+    <p-card styleClass="summary-card progress-card">
+      <div class="summary-title">En progreso</div>
+      <div class="summary-value">{{ inProgressCount }}</div>
+    </p-card>
+    <p-card styleClass="summary-card done-card">
+      <div class="summary-title">Hechos</div>
+      <div class="summary-value">{{ doneCount }}</div>
+    </p-card>
+  </div>
+
+  <p-card class="tickets-card">
+    <ng-template pTemplate="title">Tickets asignados a {{ profileData.usuario }}</ng-template>
+    <ng-template pTemplate="subtitle">Carga de trabajo individual del usuario</ng-template>
+
+    <p-table [value]="assignedTickets" [tableStyle]="{ 'min-width': '48rem' }">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>ID / Titulo</th>
+          <th>Estado</th>
+          <th>Prioridad</th>
+          <th>Fecha limite</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-ticket>
+        <tr>
+          <td>#{{ ticket.id }} - {{ ticket.titulo }}</td>
+          <td><p-tag [value]="ticket.estado" [severity]="getEstadoSeverity(ticket.estado)"></p-tag></td>
+          <td><p-tag [value]="ticket.prioridad" [severity]="getPrioridadSeverity(ticket.prioridad)"></p-tag></td>
+          <td>{{ ticket.fechaLimite }}</td>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="emptymessage">
+        <tr>
+          <td colspan="4">No hay tickets asignados.</td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </p-card>
 </div>

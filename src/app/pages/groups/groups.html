@@ -1,60 +1,162 @@
 <div class="groups-container">
-    <p-toast></p-toast>
-    <div class="groups-header">
-        <h1>Grupos</h1>
-        <button pButton type="button" icon="pi pi-plus" label="Nuevo Grupo" (click)="openNew()" class="p-button-primary"></button>
+  <p-toast></p-toast>
+
+  <div class="groups-header">
+    <div>
+      <h1>Gestión de Grupo</h1>
+      <p>Administra configuración del espacio de trabajo y usuarios por correo.</p>
     </div>
-    <p-table [value]="groups" [paginator]="true" [rows]="10" responsiveLayout="scroll">
+    <button
+      *ifHasPermission="permissions.GROUPS_ADD"
+      pButton
+      type="button"
+      icon="pi pi-plus"
+      label="Nuevo Grupo"
+      (click)="openNew()"
+      class="p-button-primary"
+    ></button>
+  </div>
+
+  <div class="groups-layout">
+    <p-card class="left-panel">
+      <ng-template pTemplate="title">Espacios de trabajo</ng-template>
+
+      <p-table [value]="groups" [tableStyle]="{ 'min-width': '28rem' }">
         <ng-template pTemplate="header">
-            <tr>
-                <th>Nombre</th>
-                <th>Nivel</th>
-                <th>Autor</th>
-                <th>Integrantes</th>
-                <th>Tickets</th>
-                <th>Descripción</th>
-                <th>Acciones</th>
-            </tr>
+          <tr>
+            <th>Nombre</th>
+            <th>Usuarios</th>
+            <th>Acciones</th>
+          </tr>
         </ng-template>
         <ng-template pTemplate="body" let-group>
-            <tr>
-                <td>{{ group.nombre }}</td>
-                <td><span class="nivel-badge" [ngClass]="'nivel-' + group.nivel.toLowerCase()">{{ group.nivel }}</span></td>
-                <td>{{ group.autor }}</td>
-                <td>{{ group.integrantes }}</td>
-                <td>{{ group.tickets }}</td>
-                <td>{{ group.descripcion }}</td>
-                <td>
-                    <button pButton icon="pi pi-pencil" class="p-button-rounded p-button-warning p-button-sm" (click)="editGroup(group)"></button>
-                    <button pButton icon="pi pi-trash" class="p-button-rounded p-button-danger p-button-sm" (click)="deleteGroup(group)" style="margin-left: 0.5rem"></button>
-                </td>
-            </tr>
+          <tr [class.active-row]="selectedGroup?.id === group.id">
+            <td>
+              <button pButton type="button" class="p-button-link group-link" (click)="selectGroup(group)">
+                {{ group.name }}
+              </button>
+              <div class="group-description">{{ group.description }}</div>
+            </td>
+            <td>{{ group.users.length }}</td>
+            <td>
+              <button
+                *ifHasPermission="permissions.GROUPS_EDIT"
+                pButton
+                icon="pi pi-pencil"
+                class="p-button-rounded p-button-warning p-button-sm"
+                (click)="editGroup(group)"
+              ></button>
+              <button
+                *ifHasPermission="permissions.GROUPS_DELETE"
+                pButton
+                icon="pi pi-trash"
+                class="p-button-rounded p-button-danger p-button-sm ml-2"
+                (click)="deleteGroup(group)"
+              ></button>
+            </td>
+          </tr>
         </ng-template>
-    </p-table>
-    <p-dialog [(visible)]="displayDialog" [header]="isNew ? 'Nuevo Grupo' : 'Editar Grupo'" [modal]="true" [style]="{width: '550px'}" (onHide)="hideDialog()">
-        <div class="form-group">
-            <label>Nombre:</label>
-            <input pInputText [(ngModel)]="formData.nombre" class="full-width" />
+      </p-table>
+    </p-card>
+
+    <p-card class="right-panel" *ngIf="selectedGroup as group">
+      <ng-template pTemplate="title">{{ group.name }}</ng-template>
+      <ng-template pTemplate="subtitle">Configuración básica del grupo</ng-template>
+
+      <div class="config-row">
+        <label for="groupName">Nombre del grupo</label>
+        <div class="inline-controls">
+          <input
+            id="groupName"
+            pInputText
+            [(ngModel)]="groupNameEdit"
+            [disabled]="false"
+            placeholder="Nombre del grupo"
+          />
+          <button
+            *ifHasPermission="permissions.GROUPS_EDIT"
+            pButton
+            type="button"
+            label="Guardar"
+            icon="pi pi-check"
+            (click)="saveGroupNameConfig()"
+          ></button>
         </div>
-        <div class="form-group">
-            <label>Nivel:</label>
-            <input pInputText [(ngModel)]="formData.nivel" class="full-width" />
+      </div>
+
+      <div class="config-row">
+        <label for="newUserEmail">Añadir usuario por email</label>
+        <div class="inline-controls">
+          <input
+            id="newUserEmail"
+            pInputText
+            [(ngModel)]="userEmailToAdd"
+            placeholder="usuario@empresa.com"
+          />
+          <button
+            *ifHasPermission="permissions.GROUPS_ADD"
+            pButton
+            type="button"
+            label="Añadir"
+            icon="pi pi-user-plus"
+            (click)="addUserByEmail()"
+          ></button>
         </div>
-        <div class="form-group">
-            <label>Integrantes:</label>
-            <input pInputText [(ngModel)]="formData.integrantes" type="number" class="full-width" />
-        </div>
-        <div class="form-group">
-            <label>Tickets:</label>
-            <input pInputText [(ngModel)]="formData.tickets" type="number" class="full-width" />
-        </div>
-        <div class="form-group">
-            <label>Descripción:</label>
-            <textarea [(ngModel)]="formData.descripcion" class="full-width" rows="4"></textarea>
-        </div>
-        <ng-template pTemplate="footer">
-            <button pButton type="button" label="Cancelar" icon="pi pi-times" (click)="hideDialog()" class="p-button-secondary"></button>
-            <button pButton type="button" label="Guardar" icon="pi pi-check" (click)="saveGroup()" class="p-button-primary"></button>
+      </div>
+
+      <h3 class="users-title">Usuarios del grupo</h3>
+      <p-table [value]="group.users" [tableStyle]="{ 'min-width': '34rem' }">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Rol</th>
+            <th>Acción</th>
+          </tr>
         </ng-template>
-    </p-dialog>
+        <ng-template pTemplate="body" let-user>
+          <tr>
+            <td>{{ user.name }}</td>
+            <td>{{ user.email }}</td>
+            <td>{{ user.role }}</td>
+            <td>
+              <button
+                *ifHasPermission="permissions.GROUPS_DELETE"
+                pButton
+                type="button"
+                icon="pi pi-user-minus"
+                label="Eliminar"
+                severity="danger"
+                size="small"
+                [disabled]="user.role === 'Owner'"
+                (click)="removeUser(user.id)"
+              ></button>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </p-card>
+  </div>
+
+  <p-dialog
+    [(visible)]="displayGroupDialog"
+    [header]="isNew ? 'Nuevo Grupo' : 'Editar Grupo'"
+    [modal]="true"
+    [style]="{ width: '550px' }"
+    (onHide)="hideDialog()"
+  >
+    <div class="form-group">
+      <label>Nombre</label>
+      <input pInputText [(ngModel)]="formData.name" class="full-width" />
+    </div>
+    <div class="form-group">
+      <label>Descripción</label>
+      <textarea [(ngModel)]="formData.description" class="full-width" rows="4"></textarea>
+    </div>
+
+    <ng-template pTemplate="footer">
+      <button pButton type="button" label="Cancelar" icon="pi pi-times" (click)="hideDialog()" class="p-button-secondary"></button>
+      <button pButton type="button" label="Guardar" icon="pi pi-check" (click)="saveGroup()" class="p-button-primary"></button>
+    </ng-template>
+  </p-dialog>
 </div>

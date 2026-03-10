@@ -1,0 +1,335 @@
+<p-toast></p-toast>
+
+<div class="kanban-page">
+  <div class="kanban-header">
+    <div>
+      <h2>Tickets</h2>
+      <p>Usa modo tablero o tabla para gestionar tickets segun el flujo del equipo.</p>
+    </div>
+
+    <div class="header-actions">
+      <div class="view-switch">
+        <button
+          pButton
+          type="button"
+          label="Kanban"
+          icon="pi pi-th-large"
+          [outlined]="currentView !== 'kanban'"
+          (click)="currentView = 'kanban'"
+        ></button>
+        <button
+          pButton
+          type="button"
+          label="Tabla"
+          icon="pi pi-table"
+          [outlined]="currentView !== 'table'"
+          (click)="currentView = 'table'"
+        ></button>
+      </div>
+
+      <button
+        *ifHasPermission="permissions.TICKETS_ADD"
+        pButton
+        label="Crear Ticket"
+        icon="pi pi-plus"
+        (click)="openCreateTicket()"
+      ></button>
+    </div>
+  </div>
+
+  <!-- Quick Filters -->
+  <div class="quick-filters">
+    <div class="quick-filters-label">Filtros rápidos:</div>
+    <button
+      pButton
+      type="button"
+      label="Mis tickets"
+      icon="pi pi-user"
+      [severity]="quickFilter === 'myTickets' ? 'primary' : 'secondary'"
+      [outlined]="quickFilter !== 'myTickets'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'myTickets' ? 'none' : 'myTickets')"
+    ></button>
+    <button
+      pButton
+      type="button"
+      label="Sin asignar"
+      icon="pi pi-exclamation-circle"
+      [severity]="quickFilter === 'unassigned' ? 'primary' : 'secondary'"
+      [outlined]="quickFilter !== 'unassigned'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'unassigned' ? 'none' : 'unassigned')"
+    ></button>
+    <button
+      pButton
+      type="button"
+      label="Prioridad alta"
+      icon="pi pi-arrow-up"
+      [severity]="quickFilter === 'highPriority' ? 'danger' : 'secondary'"
+      [outlined]="quickFilter !== 'highPriority'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'highPriority' ? 'none' : 'highPriority')"
+    ></button>
+  </div>
+
+  <div class="kanban-grid" *ngIf="currentView === 'kanban'">
+    <div
+      class="kanban-column"
+      *ngFor="let status of columns"
+      (dragover)="allowDrop($event)"
+      (drop)="onDrop(status)"
+    >
+      <div class="column-header">
+        <h3>{{ status }}</h3>
+        <span>{{ getColumnCount(status) }}</span>
+      </div>
+
+      <div class="ticket-list">
+        <p-card
+          *ngFor="let ticket of getTicketsByStatus(status)"
+          class="ticket-card"
+          [attr.draggable]="canChangeStatus(ticket) ? true : false"
+          (dragstart)="onDragStart(ticket)"
+          (click)="openEditTicket(ticket)"
+        >
+          <ng-template pTemplate="title">#{{ ticket.id }} - {{ ticket.title }}</ng-template>
+          <ng-template pTemplate="subtitle">Asignado a: {{ ticket.assignedTo }} | Creador: {{ ticket.createdBy }}</ng-template>
+
+          <p class="ticket-desc">{{ ticket.description }}</p>
+
+          <div class="ticket-meta">
+            <p-tag [value]="ticket.status" severity="info"></p-tag>
+            <p-tag [value]="ticket.priority" [severity]="getPrioritySeverity(ticket.priority)"></p-tag>
+          </div>
+
+          <div class="ticket-dates">
+            <small>Creado: {{ ticket.createdAt }}</small>
+            <small>Limite: {{ ticket.dueDate || 'Sin fecha' }}</small>
+          </div>
+        </p-card>
+      </div>
+    </div>
+  </div>
+
+  <div class="list-wrapper" *ngIf="currentView === 'table'">
+    <h3>Lista de Tickets</h3>
+
+    <div class="table-filters">
+      <div class="filter-item wide">
+        <label for="searchTerm">Buscar (ID/Titulo)</label>
+        <input id="searchTerm" pInputText [(ngModel)]="searchTerm" placeholder="Ej: 101 o login" />
+      </div>
+
+      <div class="filter-item">
+        <label for="statusFilter">Estado</label>
+        <p-select
+          inputId="statusFilter"
+          [options]="tableStatusFilterOptions"
+          optionLabel="label"
+          optionValue="value"
+          [(ngModel)]="statusFilter"
+        ></p-select>
+      </div>
+
+      <div class="filter-item">
+        <label for="priorityFilter">Prioridad</label>
+        <p-select
+          inputId="priorityFilter"
+          [options]="tablePriorityFilterOptions"
+          optionLabel="label"
+          optionValue="value"
+          [(ngModel)]="priorityFilter"
+        ></p-select>
+      </div>
+
+      <div class="filter-item">
+        <label for="assigneeFilter">Asignado a</label>
+        <p-select
+          inputId="assigneeFilter"
+          [options]="assigneeFilterOptions"
+          optionLabel="label"
+          optionValue="value"
+          [(ngModel)]="assigneeFilter"
+        ></p-select>
+      </div>
+
+      <div class="filter-item">
+        <label for="sortBy">Ordenar por</label>
+        <p-select
+          inputId="sortBy"
+          [options]="sortByOptions"
+          optionLabel="label"
+          optionValue="value"
+          [(ngModel)]="sortBy"
+        ></p-select>
+      </div>
+
+      <div class="filter-item">
+        <label for="sortDirection">Direccion</label>
+        <p-select
+          inputId="sortDirection"
+          [options]="sortDirectionOptions"
+          optionLabel="label"
+          optionValue="value"
+          [(ngModel)]="sortDirection"
+        ></p-select>
+      </div>
+
+      <div class="filter-item actions">
+        <button pButton type="button" label="Limpiar filtros" icon="pi pi-filter-slash" severity="secondary" (click)="clearTableFilters()"></button>
+      </div>
+    </div>
+
+    <p-table [value]="filteredTableTickets" [tableStyle]="{ 'min-width': '58rem' }">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>ID / Titulo</th>
+          <th>Estado</th>
+          <th>Asignado</th>
+          <th>Prioridad</th>
+          <th>Fecha limite</th>
+          <th>Accion</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-ticket>
+        <tr>
+          <td>
+            <div class="table-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+          </td>
+          <td>{{ ticket.status }}</td>
+          <td>{{ ticket.assignedTo }}</td>
+          <td><p-tag [value]="ticket.priority" [severity]="getPrioritySeverity(ticket.priority)"></p-tag></td>
+          <td>{{ ticket.dueDate || 'Sin fecha' }}</td>
+          <td>
+            <button pButton size="small" label="Ver detalle" icon="pi pi-eye" (click)="openEditTicket(ticket)"></button>
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="emptymessage">
+        <tr>
+          <td colspan="6">No hay tickets que coincidan con los filtros.</td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </div>
+
+  <p-dialog
+    [(visible)]="showDialog"
+    [modal]="true"
+    [style]="{ width: '920px' }"
+    [header]="selectedTicket ? 'Detalle de Ticket' : 'Crear Ticket'"
+  >
+    <div class="ticket-form">
+      <div class="form-field">
+        <label for="title">Titulo</label>
+        <input id="title" pInputText [(ngModel)]="formModel.title" [disabled]="!!selectedTicket && !canEditAllFields()" />
+      </div>
+
+      <div class="form-field">
+        <label for="description">Descripcion</label>
+        <textarea id="description" rows="4" pInputText [(ngModel)]="formModel.description" [disabled]="!!selectedTicket && !canEditAllFields()"></textarea>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="createdBy">Creado por</label>
+          <input id="createdBy" pInputText [(ngModel)]="formModel.createdBy" disabled />
+        </div>
+
+        <div class="form-field">
+          <label for="assignedTo">Asignado a</label>
+          <p-select
+            inputId="assignedTo"
+            [options]="assigneeOptions"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="formModel.assignedTo"
+            placeholder="Selecciona"
+            [disabled]="!!selectedTicket && !canEditAllFields()"
+          ></p-select>
+        </div>
+
+        <div class="form-field">
+          <label for="priority">Prioridad</label>
+          <p-select
+            inputId="priority"
+            [options]="priorityOptions"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="formModel.priority"
+            [disabled]="!!selectedTicket && !canEditAllFields()"
+          ></p-select>
+        </div>
+
+        <div class="form-field">
+          <label for="status">Estado</label>
+          <p-select
+            inputId="status"
+            [options]="statusOptions"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="formModel.status"
+            [disabled]="!!selectedTicket && !canChangeStatus()"
+          ></p-select>
+        </div>
+
+        <div class="form-field">
+          <label for="createdAt">Fecha de creacion</label>
+          <input id="createdAt" type="date" pInputText [(ngModel)]="formModel.createdAt" [disabled]="!!selectedTicket && !canEditAllFields()" />
+        </div>
+
+        <div class="form-field">
+          <label for="dueDate">Fecha limite</label>
+          <input id="dueDate" type="date" pInputText [(ngModel)]="formModel.dueDate" [disabled]="!!selectedTicket && !canEditAllFields()" />
+        </div>
+      </div>
+
+      <div class="detail-columns">
+        <div class="detail-column">
+          <h4>Comentarios / Actividad</h4>
+          <div class="comment-input-row">
+            <textarea
+              rows="3"
+              pInputText
+              [(ngModel)]="newComment"
+              [disabled]="!canComment()"
+              placeholder="Escribe un comentario"
+            ></textarea>
+            <button pButton label="Agregar" icon="pi pi-comment" (click)="addComment()" [disabled]="!canComment()"></button>
+          </div>
+
+          <div class="feed-list">
+            <div class="feed-item" *ngFor="let comment of formModel.comments">
+              <div class="feed-title">{{ comment.author }}</div>
+              <div class="feed-body">{{ comment.message }}</div>
+              <small>{{ comment.createdAt }}</small>
+            </div>
+            <div class="empty-feed" *ngIf="!formModel.comments.length">Sin comentarios aun.</div>
+          </div>
+        </div>
+
+        <div class="detail-column">
+          <h4>Historial de Cambios</h4>
+          <div class="feed-list">
+            <div class="feed-item" *ngFor="let item of formModel.history">
+              <div class="feed-title">{{ item.action }}</div>
+              <small>{{ item.changedBy }} - {{ item.createdAt }}</small>
+            </div>
+            <div class="empty-feed" *ngIf="!formModel.history.length">Sin cambios registrados.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ng-template pTemplate="footer">
+      <button pButton label="Cancelar" severity="secondary" (click)="showDialog = false"></button>
+      <button
+        pButton
+        label="Guardar"
+        icon="pi pi-check"
+        [disabled]="!canSaveChanges()"
+        (click)="saveTicket()"
+      ></button>
+    </ng-template>
+  </p-dialog>
+</div>

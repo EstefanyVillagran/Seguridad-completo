@@ -4,12 +4,12 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators, A
 import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { AuthService } from '../../../services/auth.service';
+import { PermissionsService } from '../../../services/permissions-state.service';
 import { ToastModule } from 'primeng/toast';
 import { DividerModule } from 'primeng/divider';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
-import { CardModule } from 'primeng/card';
 import { StepperModule } from 'primeng/stepper';
 
 @Component({
@@ -23,7 +23,6 @@ import { StepperModule } from 'primeng/stepper';
     ButtonModule,
     InputTextModule,
     PasswordModule,
-    CardModule,
     StepperModule,
     DividerModule
   ],
@@ -46,7 +45,8 @@ export class Login {
     private fb: FormBuilder,
     private messageService: MessageService,
     private router: Router,
-    private auth: AuthService
+    private auth: AuthService,
+    private permissionsService: PermissionsService
   ) {
     this.loginForm = this.fb.group({
       email: ['', [Validators.required, Validators.email, this.notOnlySpacesValidator]],
@@ -64,19 +64,34 @@ export class Login {
     }
 
     const { email, password } = this.loginForm.value;
-    const validEmail = '2023371049@uteq.edu.mx';
-    const validPassword = 'Admin@12345';
+    const superAdminEmail = 'superadmin@empresa.com';
+    const superAdminPassword = 'Admin@12345';
+    const usuarioEmail = 'usuario@empresa.com';
+    const usuarioPassword = 'User@12345';
 
-    if (email === validEmail && password === validPassword) {
+    if (email === superAdminEmail && password === superAdminPassword) {
       this.messageService.add({
         severity: 'success',
         summary: 'Acceso correcto',
         detail: 'Bienvenida al sistema'
       });
 
+      this.permissionsService.loginAsAdmin();
       this.auth.login();
-      // redirigir al home después de mostrar el toast
-      setTimeout(() => this.router.navigate(['/home']), 800);
+      setTimeout(() => this.router.navigate(['/home']), 500);
+      return;
+    }
+
+    if (email === usuarioEmail && password === usuarioPassword) {
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Acceso correcto',
+        detail: 'Bienvenida al sistema'
+      });
+
+      this.permissionsService.loginAsUser();
+      this.auth.login();
+      setTimeout(() => this.router.navigate(['/home']), 500);
     } else {
       this.messageService.add({
         severity: 'error',
