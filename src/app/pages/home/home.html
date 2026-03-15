@@ -11,7 +11,7 @@
 
     <div class="simple-actions">
       <button
-        *ifHasPermission="permissions.TICKETS_VIEW"
+        *ifHasPermission="'tickets_view'"
         pButton
         label="Ir a Tickets"
         icon="pi pi-ticket"
@@ -74,7 +74,7 @@
         (click)="clearSelectedGroup()">
       </button>
       <button
-        *ifHasPermission="permissions.TICKETS_ADD"
+        *ifHasPermission="'tickets_add'"
         pButton
         label="Crear Ticket"
         icon="pi pi-plus"

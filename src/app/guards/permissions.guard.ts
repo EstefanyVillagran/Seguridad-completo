@@ -21,7 +21,7 @@ export const permissionsGuard = (requiredPermission: string | string[]): CanActi
       return true;
     } else {
       console.warn(`❌ Acceso denegado: permisos requeridos ${permissions.join(', ')}`);
-      router.navigate(['/login']); // Redirige a login
+      router.navigate(['/home']);
       return false;
     }
   };

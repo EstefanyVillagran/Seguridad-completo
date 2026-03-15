@@ -9,22 +9,8 @@ import { ToastModule } from 'primeng/toast';
 import { CardModule } from 'primeng/card';
 import { MessageService } from 'primeng/api';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
-import { PERMISSIONS_CATALOG } from '../../models/permissions.model';
-
-interface GroupUser {
-  id: number;
-  name: string;
-  email: string;
-  role: 'Owner' | 'Member';
-}
-
-interface Group {
-  id: number;
-  name: string;
-  description: string;
-  createdBy: string;
-  users: GroupUser[];
-}
+import { Group, GroupService } from '../../services/group.service';
+import { PermissionsService } from '../../services/permissions-state.service';
 
 @Component({
   selector: 'app-groups',
@@ -35,13 +21,12 @@ interface Group {
   providers: [MessageService],
 })
 export class Groups implements OnInit {
-  permissions = PERMISSIONS_CATALOG;
-
   groups: Group[] = [];
   selectedGroup: Group | null = null;
   displayGroupDialog = false;
   isNew = false;
   currentUser = 'Usuario Demo';
+  currentUserEmail = 'user@example.com';
 
   groupNameEdit = '';
   userEmailToAdd = '';
@@ -50,57 +35,58 @@ export class Groups implements OnInit {
     id: 0,
     name: '',
     description: '',
+    llmModel: 'GPT-5.4',
+    color: '#2563eb',
     createdBy: '',
     users: [],
   };
 
-  constructor(private messageService: MessageService) {}
+  constructor(
+    private messageService: MessageService,
+    private groupService: GroupService,
+    private permissionsService: PermissionsService
+  ) {}
 
   ngOnInit(): void {
+    this.permissionsService.getCurrentUser().subscribe((user) => {
+      if (user?.username) {
+        this.currentUser = user.username;
+      }
+
+      if (user?.email) {
+        this.currentUserEmail = user.email;
+      }
+
+      this.loadGroups();
+    });
+
+    this.groupService.selectedGroup$.subscribe((group) => {
+      this.selectedGroup = group;
+      this.groupNameEdit = group?.name ?? '';
+    });
+
     this.loadGroups();
-    this.selectedGroup = this.groups[0] ?? null;
-    this.groupNameEdit = this.selectedGroup?.name ?? '';
   }
 
   loadGroups(): void {
-    this.groups = [
-      {
-        id: 1,
-        name: 'Equipo Dev',
-        description: 'Espacio para desarrollo frontend y backend.',
-        createdBy: 'Usuario Demo',
-        users: [
-          { id: 1, name: 'Usuario Demo', email: 'user@example.com', role: 'Owner' },
-          { id: 2, name: 'Ana Ruiz', email: 'ana@empresa.com', role: 'Member' },
-          { id: 3, name: 'Luis Mena', email: 'luis@empresa.com', role: 'Member' },
-        ],
-      },
-      {
-        id: 2,
-        name: 'Soporte',
-        description: 'Gestion de incidencias y soporte del sistema.',
-        createdBy: 'Usuario Demo',
-        users: [
-          { id: 1, name: 'Usuario Demo', email: 'user@example.com', role: 'Owner' },
-          { id: 4, name: 'Mario Silva', email: 'mario@empresa.com', role: 'Member' },
-        ],
-      },
-      {
-        id: 3,
-        name: 'UX',
-        description: 'Investigacion y diseno de experiencia de usuario.',
-        createdBy: 'Usuario Demo',
-        users: [
-          { id: 1, name: 'Usuario Demo', email: 'user@example.com', role: 'Owner' },
-          { id: 5, name: 'Sofia Paz', email: 'sofia@empresa.com', role: 'Member' },
-        ],
-      },
-    ];
+    this.groups = this.groupService.getGroupsForCurrentUser();
+
+    if (!this.selectedGroup && this.groups.length) {
+      this.selectGroup(this.groups[0]);
+      return;
+    }
+
+    if (this.selectedGroup) {
+      const refreshedSelected = this.groups.find((group) => group.id === this.selectedGroup?.id) || null;
+      this.selectedGroup = refreshedSelected;
+      this.groupNameEdit = refreshedSelected?.name ?? '';
+    }
   }
 
   selectGroup(group: Group): void {
-    this.selectedGroup = group;
-    this.groupNameEdit = group.name;
+    this.groupService.setSelectedGroup(group);
+    this.selectedGroup = this.groupService.getSelectedGroup();
+    this.groupNameEdit = this.selectedGroup?.name ?? '';
   }
 
   openNew(): void {
@@ -108,8 +94,10 @@ export class Groups implements OnInit {
       id: 0,
       name: '',
       description: '',
+      llmModel: 'GPT-5.4',
+      color: '#2563eb',
       createdBy: this.currentUser,
-      users: [{ id: 1, name: this.currentUser, email: 'user@example.com', role: 'Owner' }],
+      users: [{ id: 1, name: this.currentUser, email: this.currentUserEmail, role: 'Owner' }],
     };
     this.isNew = true;
     this.displayGroupDialog = true;
@@ -125,21 +113,13 @@ export class Groups implements OnInit {
   }
 
   deleteGroup(group: Group): void {
-    const index = this.groups.indexOf(group);
-    if (index > -1) {
-      this.groups.splice(index, 1);
-
-      if (this.selectedGroup?.id === group.id) {
-        this.selectedGroup = this.groups[0] ?? null;
-        this.groupNameEdit = this.selectedGroup?.name ?? '';
-      }
-
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Éxito',
-        detail: 'Grupo eliminado correctamente',
-      });
-    }
+    this.groupService.deleteGroup(group.id);
+    this.loadGroups();
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Éxito',
+      detail: 'Grupo eliminado correctamente',
+    });
   }
 
   saveGroup(): void {
@@ -153,36 +133,28 @@ export class Groups implements OnInit {
     }
 
     if (this.isNew) {
-      this.formData.id = Math.max(...this.groups.map((g: Group) => g.id), 0) + 1;
-      this.groups.push({
+      const createdGroup = this.groupService.createGroup({
         ...this.formData,
         users: this.formData.users.map((user) => ({ ...user })),
       });
-      this.selectedGroup = this.groups[this.groups.length - 1];
-      this.groupNameEdit = this.selectedGroup.name;
+      this.loadGroups();
+      this.selectGroup(createdGroup);
       this.messageService.add({
         severity: 'success',
         summary: 'Éxito',
         detail: 'Grupo creado correctamente',
       });
     } else {
-      const index = this.groups.findIndex((g: Group) => g.id === this.formData.id);
-      if (index > -1) {
-        this.groups[index] = {
-          ...this.formData,
-          users: this.formData.users.map((user) => ({ ...user })),
-        };
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Éxito',
-          detail: 'Grupo actualizado correctamente',
-        });
-
-        if (this.selectedGroup?.id === this.formData.id) {
-          this.selectedGroup = this.groups[index];
-          this.groupNameEdit = this.selectedGroup.name;
-        }
-      }
+      this.groupService.updateGroup({
+        ...this.formData,
+        users: this.formData.users.map((user) => ({ ...user })),
+      });
+      this.loadGroups();
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Éxito',
+        detail: 'Grupo actualizado correctamente',
+      });
     }
     this.displayGroupDialog = false;
   }
@@ -202,7 +174,11 @@ export class Groups implements OnInit {
       return;
     }
 
-    this.selectedGroup.name = name;
+    this.groupService.updateGroup({
+      ...this.selectedGroup,
+      name,
+    });
+    this.loadGroups();
     this.messageService.add({
       severity: 'success',
       summary: 'Configuración guardada',
@@ -239,12 +215,14 @@ export class Groups implements OnInit {
 
     const nextId = Math.max(...this.selectedGroup.users.map((user) => user.id), 0) + 1;
     const userName = email.split('@')[0];
-    this.selectedGroup.users.push({
-      id: nextId,
-      name: userName,
-      email,
-      role: 'Member',
+    this.groupService.updateGroup({
+      ...this.selectedGroup,
+      users: [
+        ...this.selectedGroup.users,
+        { id: nextId, name: userName, email, role: 'Member' },
+      ],
     });
+    this.loadGroups();
     this.userEmailToAdd = '';
 
     this.messageService.add({
@@ -273,7 +251,11 @@ export class Groups implements OnInit {
       return;
     }
 
-    this.selectedGroup.users = this.selectedGroup.users.filter((user) => user.id !== userId);
+    this.groupService.updateGroup({
+      ...this.selectedGroup,
+      users: this.selectedGroup.users.filter((user) => user.id !== userId),
+    });
+    this.loadGroups();
     this.messageService.add({
       severity: 'success',
       summary: 'Usuario eliminado',

@@ -1,1 +1,1 @@
-export { PermissionsService, type ManagedUser } from './permissions.service';
+export { PermissionsService, type ManagedUser } from './permissions-state.service';

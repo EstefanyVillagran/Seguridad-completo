@@ -28,7 +28,7 @@
       </div>
 
       <button
-        *ifHasPermission="permissions.TICKETS_ADD"
+        *ifHasPermission="'tickets_add'"
         pButton
         label="Crear Ticket"
         icon="pi pi-plus"
@@ -84,29 +84,40 @@
         <span>{{ getColumnCount(status) }}</span>
       </div>
 
-      <div class="ticket-list">
-        <p-card
+      <div class="ticket-list" (dragover)="allowDrop($event)" (drop)="onDrop(status)">
+        <div
+          class="ticket-drop-target"
           *ngFor="let ticket of getTicketsByStatus(status)"
-          class="ticket-card"
-          [attr.draggable]="canChangeStatus(ticket) ? true : false"
-          (dragstart)="onDragStart(ticket)"
-          (click)="openEditTicket(ticket)"
+          (dragover)="allowDrop($event)"
+          (drop)="onCardDrop($event, status)"
         >
-          <ng-template pTemplate="title">#{{ ticket.id }} - {{ ticket.title }}</ng-template>
-          <ng-template pTemplate="subtitle">Asignado a: {{ ticket.assignedTo }} | Creador: {{ ticket.createdBy }}</ng-template>
+          <p-card
+            class="ticket-card"
+            [attr.draggable]="canChangeStatus(ticket) ? true : false"
+            (dragstart)="onDragStart($event, ticket)"
+            (dragend)="onDragEnd()"
+            (click)="onTicketClick(ticket)"
+          >
+            <ng-template pTemplate="title">
+              <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
+            </ng-template>
+            <ng-template pTemplate="subtitle">
+              <div class="ticket-subtitle">Asignado: {{ ticket.assignedTo }}</div>
+            </ng-template>
 
-          <p class="ticket-desc">{{ ticket.description }}</p>
+            <p class="ticket-desc">{{ ticket.description }}</p>
 
-          <div class="ticket-meta">
-            <p-tag [value]="ticket.status" severity="info"></p-tag>
-            <p-tag [value]="ticket.priority" [severity]="getPrioritySeverity(ticket.priority)"></p-tag>
-          </div>
+            <div class="ticket-meta">
+              <p-tag [value]="ticket.status" severity="info"></p-tag>
+              <p-tag [value]="ticket.priority" [severity]="getPrioritySeverity(ticket.priority)"></p-tag>
+            </div>
 
-          <div class="ticket-dates">
-            <small>Creado: {{ ticket.createdAt }}</small>
-            <small>Limite: {{ ticket.dueDate || 'Sin fecha' }}</small>
-          </div>
-        </p-card>
+            <div class="ticket-dates">
+              <small>Creado: {{ ticket.createdAt || 'Sin fecha' }}</small>
+              <small>Limite: {{ ticket.dueDate || 'Sin fecha' }}</small>
+            </div>
+          </p-card>
+        </div>
       </div>
     </div>
   </div>

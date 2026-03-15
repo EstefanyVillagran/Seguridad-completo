@@ -9,10 +9,9 @@ import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
 import { Group, GroupService } from '../../services/group.service';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
-import { PERMISSIONS_CATALOG } from '../../models/permissions.model';
 import { PermissionsService } from '../../services/permissions-state.service';
 import { TicketCreationService } from '../../services/ticket-creation.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 interface Ticket {
   id: number;
@@ -34,13 +33,13 @@ interface Ticket {
     TagModule,
     ToastModule,
     HasPermissionDirective,
+    RouterLink,
   ],
   templateUrl: './home.html',
   styleUrls: ['./home.css'],
   providers: [MessageService],
 })
 export class Home implements OnInit {
-  permissions = PERMISSIONS_CATALOG;
   readonly statusFilters: Array<'Todos' | Ticket['status']> = ['Todos', 'Pendiente', 'En Progreso', 'Hecho', 'Bloqueado'];
 
   isLoading = true;
@@ -68,32 +67,39 @@ export class Home implements OnInit {
 
   ngOnInit(): void {
     this.permissionsService.getPermissions().subscribe((perms) => {
-      this.canViewGroups = perms.includes(this.permissions.GROUPS_VIEW);
+      this.canViewGroups = perms.includes('groups_view');
 
       if (!this.canViewGroups) {
         this.selectedGroup = null;
         this.groupService.clearSelectedGroup();
         this.resetTickets();
+        this.groups = [];
+        return;
       }
+
+      this.refreshGroupContext();
     });
 
     this.permissionsService.getCurrentUser().subscribe((user) => {
       if (user?.username) {
         this.currentUsername = user.username;
+        this.refreshGroupContext();
       }
     });
 
-    setTimeout(() => {
-      if (this.canViewGroups) {
-        this.groups = this.groupService.getGroupsForCurrentUser();
-        this.selectedGroup = this.groupService.getSelectedGroup();
+    this.groupService.selectedGroup$.subscribe((group) => {
+      this.selectedGroup = group;
 
-        if (this.selectedGroup) {
-          this.loadDashboardData(this.selectedGroup.id);
-        }
-      } else {
-        this.groups = [];
+      if (group) {
+        this.loadDashboardData(group.id);
+        return;
       }
+
+      this.resetTickets();
+    });
+
+    setTimeout(() => {
+      this.refreshGroupContext();
 
       this.isLoading = false;
     }, 450);
@@ -119,6 +125,18 @@ export class Home implements OnInit {
   createTicket(): void {
     this.ticketCreationService.triggerCreateDialog();
     this.router.navigate(['/tickets']);
+  }
+
+  private refreshGroupContext(): void {
+    if (!this.canViewGroups) {
+      this.groups = [];
+      this.selectedGroup = null;
+      return;
+    }
+
+    this.groups = this.groupService.getGroupsForCurrentUser();
+    this.groupService.ensureSelectedGroupForCurrentUser();
+    this.selectedGroup = this.groupService.getSelectedGroup();
   }
 
   getStatusSeverity(status: Ticket['status']): 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast' {

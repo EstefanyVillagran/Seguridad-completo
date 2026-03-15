@@ -11,7 +11,6 @@ import { MessageService, SelectItem } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { TableModule } from 'primeng/table';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
-import { PERMISSIONS_CATALOG } from '../../models/permissions.model';
 import { PermissionsService } from '../../services/permissions-state.service';
 import { TicketCreationService } from '../../services/ticket-creation.service';
 
@@ -62,9 +61,9 @@ interface TicketData {
   providers: [MessageService],
 })
 export class Ticket implements OnInit {
-  permissions = PERMISSIONS_CATALOG;
   tickets: TicketData[] = [];
   draggingTicketId: number | null = null;
+  private isDraggingInProgress = false;
   showDialog = false;
   selectedTicket: TicketData | null = null;
   originalTicketSnapshot: TicketData | null = null;
@@ -146,7 +145,7 @@ export class Ticket implements OnInit {
         description: 'Usuarios reportan bloqueo al autenticarse con SSO.',
         priority: 'Urgente',
         status: 'Pendiente',
-        assignedTo: 'Frontend',
+        assignedTo: 'Usuario Demo',
         createdBy: 'Usuario Demo',
         createdAt: this.formatDateOffset(0),
         dueDate: this.formatDateOffset(2),
@@ -172,14 +171,14 @@ export class Ticket implements OnInit {
         priority: 'Media',
         status: 'En progreso',
         assignedTo: 'Usuario Demo',
-        createdBy: 'Frontend',
+        createdBy: 'Usuario Demo',
         createdAt: this.formatDateOffset(-1),
         dueDate: this.formatDateOffset(3),
         comments: [],
         history: [
           {
             action: 'Ticket creado',
-            changedBy: 'Frontend',
+            changedBy: 'Usuario Demo',
             createdAt: this.timestampNow(),
           },
         ],
@@ -190,15 +189,15 @@ export class Ticket implements OnInit {
         description: 'Se requiere revision de textos y placeholders.',
         priority: 'Media-Baja',
         status: 'Revision',
-        assignedTo: 'QA',
-        createdBy: 'QA',
+        assignedTo: 'Usuario Demo',
+        createdBy: 'Usuario Demo',
         createdAt: this.formatDateOffset(-2),
         dueDate: this.formatDateOffset(1),
         comments: [],
         history: [
           {
             action: 'Ticket creado',
-            changedBy: 'QA',
+            changedBy: 'Usuario Demo',
             createdAt: this.timestampNow(),
           },
         ],
@@ -209,15 +208,15 @@ export class Ticket implements OnInit {
         description: 'El filtro por estado no persiste al refrescar vista.',
         priority: 'Alta',
         status: 'Hecho',
-        assignedTo: 'Backend',
-        createdBy: 'Backend',
+        assignedTo: 'Usuario Demo',
+        createdBy: 'Usuario Demo',
         createdAt: this.formatDateOffset(-3),
         dueDate: this.formatDateOffset(0),
         comments: [],
         history: [
           {
             action: 'Ticket creado',
-            changedBy: 'Backend',
+            changedBy: 'Usuario Demo',
             createdAt: this.timestampNow(),
           },
         ],
@@ -229,11 +228,33 @@ export class Ticket implements OnInit {
     return this.tickets.filter((ticket) => ticket.status === status && this.applyQuickFilter(ticket));
   }
 
-  onDragStart(ticket: TicketData): void {
+  onDragStart(event: DragEvent, ticket: TicketData): void {
     if (!this.canChangeStatus(ticket)) {
       return;
     }
+
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(ticket.id));
+    }
+
+    this.isDraggingInProgress = true;
     this.draggingTicketId = ticket.id;
+  }
+
+  onDragEnd(): void {
+    // Delay minimo para evitar que el click de final de drag abra el modal.
+    setTimeout(() => {
+      this.isDraggingInProgress = false;
+      this.draggingTicketId = null;
+    }, 120);
+  }
+
+  onTicketClick(ticket: TicketData): void {
+    if (this.isDraggingInProgress) {
+      return;
+    }
+    this.openEditTicket(ticket);
   }
 
   onDrop(status: TicketData['status']): void {
@@ -280,6 +301,12 @@ export class Ticket implements OnInit {
 
   allowDrop(event: DragEvent): void {
     event.preventDefault();
+  }
+
+  onCardDrop(event: DragEvent, status: TicketData['status']): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.onDrop(status);
   }
 
   openCreateTicket(): void {

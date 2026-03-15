@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
-import { PERMISSIONS_CATALOG, UserPermissions } from '../models/permissions.model';
+import { UserPermissions } from '../models/permissions.model';
+import { AuthService } from './auth.service';
 
 export interface ManagedUser extends UserPermissions {
   status: 'Activo' | 'Inactivo';
@@ -18,7 +19,7 @@ export class PermissionsService {
   private managedUsers$ = new BehaviorSubject<ManagedUser[]>([]);
   private currentUserId$ = new BehaviorSubject<string | null>(null);
 
-  constructor() {
+  constructor(private authService: AuthService) {
     this.initializeState();
   }
 
@@ -26,23 +27,27 @@ export class PermissionsService {
     const users = this.loadManagedUsers();
     this.managedUsers$.next(users);
 
-    const storedUserId = localStorage.getItem(this.currentUserIdStorageKey);
-    const fallbackUserId = users[0]?.userId ?? null;
-    this.currentUserId$.next(storedUserId || fallbackUserId);
-
-    this.syncCurrentUserFromState();
+    // El token es la fuente de verdad para restaurar la sesión al recargar
+    const token = this.authService.getDecodedToken();
+    if (token) {
+      this.currentUserId$.next(token.userId);
+      this.syncCurrentUserFromState();
+    }
+    // Sin token = sin sesión activa, el usuario debe hacer login
   }
 
   private buildDefaultUsers(): ManagedUser[] {
-    const allPermissions = Object.values(PERMISSIONS_CATALOG);
-
     return [
       {
         userId: '1',
         username: 'superAdmin',
         email: 'superadmin@empresa.com',
         status: 'Activo',
-        permissions: allPermissions,
+        permissions: [
+          'groups_view', 'groups_add', 'groups_edit', 'groups_delete',
+          'users_view', 'users_add', 'users_edit', 'users_delete',
+          'tickets_view', 'tickets_add', 'tickets_edit', 'tickets_delete',
+        ],
       },
       {
         userId: '2',
@@ -50,19 +55,23 @@ export class PermissionsService {
         email: 'usuario@empresa.com',
         status: 'Activo',
         permissions: [
-          PERMISSIONS_CATALOG.GROUPS_VIEW,
-          PERMISSIONS_CATALOG.TICKETS_VIEW,
-          PERMISSIONS_CATALOG.TICKETS_ADD,
-          PERMISSIONS_CATALOG.TICKETS_EDIT,
+          'groups_view',
+          'tickets_view',
+          'tickets_edit',
+          'tickets_add',
+          
+
         ],
       },
     ];
   }
 
   private loadManagedUsers(): ManagedUser[] {
+    const defaults = this.buildDefaultUsers();
+    const defaultIds = new Set(defaults.map((u) => u.userId));
+
     const raw = localStorage.getItem(this.managedUsersStorageKey);
     if (!raw) {
-      const defaults = this.buildDefaultUsers();
       localStorage.setItem(this.managedUsersStorageKey, JSON.stringify(defaults));
       return defaults;
     }
@@ -70,13 +79,31 @@ export class PermissionsService {
     try {
       const parsed = JSON.parse(raw) as ManagedUser[];
       if (!Array.isArray(parsed) || parsed.length === 0) {
-        const defaults = this.buildDefaultUsers();
         localStorage.setItem(this.managedUsersStorageKey, JSON.stringify(defaults));
         return defaults;
       }
-      return parsed;
+
+      // Los usuarios por defecto (definidos en código) siempre usan los permisos
+      // que están en buildDefaultUsers(), ignorando lo que haya en localStorage.
+      // Los usuarios creados desde la UI se conservan tal cual.
+      const merged = parsed.map((stored) => {
+        const codeVersion = defaults.find((d) => d.userId === stored.userId);
+        if (codeVersion) {
+          return { ...stored, permissions: [...codeVersion.permissions] };
+        }
+        return stored;
+      });
+
+      // Asegura que todos los defaults existan (por si se borraron del localStorage)
+      for (const d of defaults) {
+        if (!merged.find((u) => u.userId === d.userId)) {
+          merged.unshift(d);
+        }
+      }
+
+      localStorage.setItem(this.managedUsersStorageKey, JSON.stringify(merged));
+      return merged;
     } catch {
-      const defaults = this.buildDefaultUsers();
       localStorage.setItem(this.managedUsersStorageKey, JSON.stringify(defaults));
       return defaults;
     }
@@ -112,6 +139,14 @@ export class PermissionsService {
     this.permissions$.next([...selected.permissions]);
     localStorage.setItem(this.currentUserIdStorageKey, selected.userId);
     localStorage.setItem('currentUser', JSON.stringify(user));
+
+    // Genera el token local con los permisos del usuario activo
+    this.authService.generateToken({
+      userId: user.userId,
+      username: user.username,
+      email: user.email,
+      permissions: user.permissions,
+    });
   }
 
   getCurrentUser(): Observable<UserPermissions | null> {
@@ -191,18 +226,9 @@ export class PermissionsService {
   }
 
   updateManagedUserPermissions(userId: string, permissions: string[]): void {
-    const allPermissions = Object.values(PERMISSIONS_CATALOG);
-
     const users = this.managedUsers$.value.map((user) => {
       if (user.userId !== userId) {
         return user;
-      }
-
-      if (user.username === 'superAdmin') {
-        return {
-          ...user,
-          permissions: allPermissions,
-        };
       }
 
       return {
@@ -231,6 +257,7 @@ export class PermissionsService {
     this.currentUserId$.next(null);
     localStorage.removeItem('currentUser');
     localStorage.removeItem(this.currentUserIdStorageKey);
+    this.authService.removeToken();
   }
 
   loginAsAdmin(): void {
@@ -256,9 +283,7 @@ export class PermissionsService {
         ...users[idx],
         username: users[idx].username === 'superAdmin' ? 'superAdmin' : user.username,
         email: user.email,
-        permissions: users[idx].username === 'superAdmin'
-          ? Object.values(PERMISSIONS_CATALOG)
-          : [...user.permissions],
+        permissions: [...user.permissions],
       };
     } else {
       users.push({

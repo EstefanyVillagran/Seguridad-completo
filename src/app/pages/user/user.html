@@ -7,7 +7,7 @@
   <div class="flex gap-2 mb-3">
     <!-- Solo visible si tiene permiso de AGREGAR -->
     <button
-      *ifHasPermission="permissions.USERS_ADD"
+      *ifHasPermission="'users_add'"
       pButton
       label="Nuevo Usuario"
       icon="pi pi-plus"
@@ -45,7 +45,7 @@
         <td>
           <div class="flex gap-2">
             <button
-              *ifHasPermission="permissions.USERS_EDIT"
+              *ifHasPermission="'users_edit'"
               pButton
               icon="pi pi-pencil"
               class="p-button-rounded p-button-warning p-button-text"
@@ -55,7 +55,7 @@
               tooltipPosition="top"
             ></button>
             <button
-              *ifHasPermission="permissions.USERS_EDIT"
+              *ifHasPermission="'users_edit'"
               pButton
               icon="pi pi-shield"
               class="p-button-rounded p-button-info p-button-text"
@@ -65,7 +65,7 @@
               tooltipPosition="top"
             ></button>
             <button
-              *ifHasPermission="permissions.USERS_DELETE"
+              *ifHasPermission="'users_delete'"
               pButton
               icon="pi pi-trash"
               class="p-button-rounded p-button-danger p-button-text"
@@ -130,21 +130,37 @@
   [header]="'Gestionar permisos: ' + (selectedUser?.username || '')"
 >
   <div class="permissions-form">
-    <p class="info-text">Selecciona los permisos que deseas asignar. Los permisos se aplicarán inmediatamente.</p>
+    <p class="info-text">Selecciona los permisos que deseas asignar. Los cambios se aplican al guardar.</p>
 
-    <div class="permissions-grid">
-      <div class="permission-group" *ngFor="let permission of allPermissions">
-        <p-checkbox
-          [(ngModel)]="permissionToggles[permission]"
-          [inputId]="permission"
-          [binary]="true"
-        ></p-checkbox>
-        <label [for]="permission" class="permission-label">{{ permission }}</label>
+    <div class="permission-add-row">
+      <p-select
+        [options]="remainingPermissionOptions"
+        optionLabel="label"
+        optionValue="value"
+        [(ngModel)]="selectedPermissionOption"
+        placeholder="Selecciona un permiso"
+        styleClass="permission-select"
+      ></p-select>
+      <button pButton icon="pi pi-plus" label="Agregar" (click)="addPermissionToList()"></button>
+    </div>
+
+    <div class="permissions-list">
+      <div class="permission-item" *ngFor="let perm of editablePermissions; let i = index">
+        <span class="permission-label">{{ perm }}</span>
+        <button
+          pButton
+          icon="pi pi-times"
+          severity="danger"
+          size="small"
+          [text]="true"
+          (click)="removePermissionFromList(i)"
+        ></button>
       </div>
+      <div class="empty-permissions" *ngIf="!editablePermissions.length">Sin permisos asignados.</div>
     </div>
 
     <div class="permission-summary">
-      <strong>Total de permisos seleccionados: {{ getSelectedPermissionsCount() }}</strong>
+      <strong>Total de permisos: {{ getSelectedPermissionsCount() }}</strong>
     </div>
   </div>
 

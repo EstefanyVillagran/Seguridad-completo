@@ -4,7 +4,6 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { PermissionsService } from '../../services/permissions-state.service';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
-import { PERMISSIONS_CATALOG } from '../../models/permissions.model';
 import { CommonModule } from '@angular/common';
 import { GroupService, Group } from '../../services/group.service';
 import { TooltipModule } from 'primeng/tooltip';
@@ -17,7 +16,6 @@ import { TooltipModule } from 'primeng/tooltip';
   styleUrl: './sidebar.css',
 })
 export class Sidebar implements OnInit {
-  permissions = PERMISSIONS_CATALOG;
   selectedGroup: Group | null = null;
   currentUsername = 'Usuario Demo';
 
@@ -33,6 +31,8 @@ export class Sidebar implements OnInit {
       if (user?.username) {
         this.currentUsername = user.username;
       }
+
+      this.groupService.ensureSelectedGroupForCurrentUser();
     });
 
     this.groupService.selectedGroup$.subscribe((group) => {

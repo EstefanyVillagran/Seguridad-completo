@@ -6,13 +6,11 @@ import { TagModule } from 'primeng/tag';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { CheckboxModule } from 'primeng/checkbox';
 import { FormsModule } from '@angular/forms';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService, SelectItem } from 'primeng/api';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
-import { PERMISSIONS_CATALOG } from '../../models/permissions.model';
 import { ManagedUser, PermissionsService } from '../../services/permissions-state.service';
 
 interface UserFormModel {
@@ -33,7 +31,6 @@ interface UserFormModel {
     DialogModule,
     InputTextModule,
     SelectModule,
-    CheckboxModule,
     FormsModule,
     ToastModule,
     TooltipModule,
@@ -44,7 +41,20 @@ interface UserFormModel {
   providers: [MessageService],
 })
 export class User implements OnInit {
-  permissions = PERMISSIONS_CATALOG;
+  readonly availablePermissionOptions: SelectItem[] = [
+    { label: 'Ver grupos', value: 'groups_view' },
+    { label: 'Crear grupos', value: 'groups_add' },
+    { label: 'Editar grupos', value: 'groups_edit' },
+    { label: 'Eliminar grupos', value: 'groups_delete' },
+    { label: 'Ver usuarios', value: 'users_view' },
+    { label: 'Crear usuarios', value: 'users_add' },
+    { label: 'Editar usuarios', value: 'users_edit' },
+    { label: 'Eliminar usuarios', value: 'users_delete' },
+    { label: 'Ver tickets', value: 'tickets_view' },
+    { label: 'Crear tickets', value: 'tickets_add' },
+    { label: 'Editar tickets', value: 'tickets_edit' },
+    { label: 'Eliminar tickets', value: 'tickets_delete' },
+  ];
   users: ManagedUser[] = [];
 
   displayUserDialog = false;
@@ -59,8 +69,8 @@ export class User implements OnInit {
     { label: 'Inactivo', value: 'Inactivo' },
   ];
 
-  readonly allPermissions = Object.values(PERMISSIONS_CATALOG);
-  permissionToggles: Record<string, boolean> = {};
+  editablePermissions: string[] = [];
+  selectedPermissionOption = '';
 
   constructor(
     private messageService: MessageService,
@@ -142,12 +152,8 @@ export class User implements OnInit {
 
   openPermissionsDialog(user: ManagedUser): void {
     this.selectedUser = user;
-    this.permissionToggles = {};
-
-    this.allPermissions.forEach((perm) => {
-      this.permissionToggles[perm] = user.permissions.includes(perm);
-    });
-
+    this.editablePermissions = [...user.permissions];
+    this.selectedPermissionOption = '';
     this.displayPermissionsDialog = true;
   }
 
@@ -156,8 +162,7 @@ export class User implements OnInit {
       return;
     }
 
-    const updatedPermissions = this.allPermissions.filter((perm) => this.permissionToggles[perm]);
-    this.permissionsService.updateManagedUserPermissions(this.selectedUser.userId, updatedPermissions);
+    this.permissionsService.updateManagedUserPermissions(this.selectedUser.userId, [...this.editablePermissions]);
 
     this.messageService.add({
       severity: 'success',
@@ -181,7 +186,26 @@ export class User implements OnInit {
   }
 
   getSelectedPermissionsCount(): number {
-    return this.allPermissions.filter((perm) => this.permissionToggles[perm]).length;
+    return this.editablePermissions.length;
+  }
+
+  get remainingPermissionOptions(): SelectItem[] {
+    return this.availablePermissionOptions.filter((option) => {
+      return typeof option.value === 'string' && !this.editablePermissions.includes(option.value);
+    });
+  }
+
+  addPermissionToList(): void {
+    const perm = this.selectedPermissionOption.trim().toLowerCase();
+    if (!perm || this.editablePermissions.includes(perm)) {
+      return;
+    }
+    this.editablePermissions.push(perm);
+    this.selectedPermissionOption = '';
+  }
+
+  removePermissionFromList(index: number): void {
+    this.editablePermissions.splice(index, 1);
   }
 
   hideDialog(): void {

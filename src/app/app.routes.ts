@@ -8,7 +8,6 @@ import { AuthGuard } from './guards/auth.guard';
 import { permissionsGuard } from './guards/permissions.guard';
 import { Groups } from './pages/groups/groups';
 import { Profile } from './pages/profile/profile';
-import { PERMISSIONS_CATALOG } from './models/permissions.model';
 import { User } from './pages/user/user';
 import { Ticket } from './pages/tickets/tickets';
 
@@ -29,17 +28,16 @@ export const routes: Routes = [
       {
         path: 'groups',
         component: Groups,
-        canActivate: [permissionsGuard(PERMISSIONS_CATALOG.GROUPS_VIEW)],
+        canActivate: [permissionsGuard('groups_view')],
       },
       {
         path: 'users',
         component: User,
-        canActivate: [permissionsGuard(PERMISSIONS_CATALOG.USERS_VIEW)],
+        canActivate: [permissionsGuard('users_view')],
       },
       {
         path: 'tickets',
         component: Ticket,
-        canActivate: [permissionsGuard(PERMISSIONS_CATALOG.TICKETS_VIEW)],
       },
       { path: 'profile', component: Profile },
     ],

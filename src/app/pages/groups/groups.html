@@ -7,7 +7,7 @@
       <p>Administra configuración del espacio de trabajo y usuarios por correo.</p>
     </div>
     <button
-      *ifHasPermission="permissions.GROUPS_ADD"
+      *ifHasPermission="'groups_add'"
       pButton
       type="button"
       icon="pi pi-plus"
@@ -40,14 +40,14 @@
             <td>{{ group.users.length }}</td>
             <td>
               <button
-                *ifHasPermission="permissions.GROUPS_EDIT"
+                *ifHasPermission="'groups_edit'"
                 pButton
                 icon="pi pi-pencil"
                 class="p-button-rounded p-button-warning p-button-sm"
                 (click)="editGroup(group)"
               ></button>
               <button
-                *ifHasPermission="permissions.GROUPS_DELETE"
+                *ifHasPermission="'groups_delete'"
                 pButton
                 icon="pi pi-trash"
                 class="p-button-rounded p-button-danger p-button-sm ml-2"
@@ -74,7 +74,7 @@
             placeholder="Nombre del grupo"
           />
           <button
-            *ifHasPermission="permissions.GROUPS_EDIT"
+            *ifHasPermission="'groups_edit'"
             pButton
             type="button"
             label="Guardar"
@@ -94,7 +94,7 @@
             placeholder="usuario@empresa.com"
           />
           <button
-            *ifHasPermission="permissions.GROUPS_ADD"
+            *ifHasPermission="'groups_add'"
             pButton
             type="button"
             label="Añadir"
@@ -121,7 +121,7 @@
             <td>{{ user.role }}</td>
             <td>
               <button
-                *ifHasPermission="permissions.GROUPS_DELETE"
+                *ifHasPermission="'groups_delete'"
                 pButton
                 type="button"
                 icon="pi pi-user-minus"

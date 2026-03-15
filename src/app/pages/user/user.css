@@ -85,33 +85,48 @@
   margin: 0;
 }
 
-.permissions-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 0.8rem;
-  padding: 1rem;
-  background: linear-gradient(180deg, #f8fafc 0%, #eef9ff 100%);
-  border-radius: 8px;
-  max-height: 400px;
+.permission-add-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.permission-select {
+  flex: 1;
+}
+
+.permissions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 300px;
   overflow-y: auto;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border-radius: 8px;
   border: 1px solid #dbe7f2;
 }
 
-.permission-group {
+.permission-item {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  background: #fff;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.empty-permissions {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 1rem;
 }
 
 .permission-label {
-  cursor: pointer;
   font-size: 0.85rem;
   color: #334155;
-  user-select: none;
-  flex: 1;
 }
 
 .permission-summary {
