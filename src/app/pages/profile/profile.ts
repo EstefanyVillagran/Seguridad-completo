@@ -8,7 +8,12 @@ import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { PermissionsService } from '../../services/permissions-state.service';
+import {
+  GroupPermissionSummary,
+  PermissionsService,
+} from '../../services/permissions-state.service';
+import { SupabaseService } from '../../services/supabase.service';
+import { TicketDataService } from '../../services/ticket-data.service';
 
 interface UserProfile {
   nombreCompleto: string;
@@ -57,6 +62,10 @@ export class Profile implements OnInit {
   isEditMode = false;
   editData: UserProfile = { ...this.profileData };
   assignedTickets: AssignedTicket[] = [];
+  directPermissions: string[] = [];
+  effectivePermissions: string[] = [];
+  groupPermissions: GroupPermissionSummary[] = [];
+  private currentUserDbId: number | null = null;
 
   pendingCount = 0;
   inProgressCount = 0;
@@ -64,17 +73,18 @@ export class Profile implements OnInit {
 
   constructor(
     private messageService: MessageService,
-    private permissionsService: PermissionsService
+    private permissionsService: PermissionsService,
+    private supabaseService: SupabaseService,
+    private ticketDataService: TicketDataService,
   ) {}
 
   ngOnInit() {
     this.loadUserProfile();
-    this.loadAssignedTickets();
+    this.loadPermissionBreakdown();
   }
 
   loadUserProfile() {
-    // In a real app, this would fetch from AuthService or UserService
-    // For now, using mock data from registration
+    // Base local para no dejar la pantalla vacía mientras carga desde BD.
     this.profileData = {
       nombreCompleto: localStorage.getItem('nombreCompleto') || 'Juan Pérez',
       usuario: localStorage.getItem('usuario') || 'juanperez',
@@ -84,7 +94,7 @@ export class Profile implements OnInit {
       direccion: localStorage.getItem('direccion') || 'Calle Principal 123'
     };
 
-    this.permissionsService.getCurrentUser().subscribe((user) => {
+    this.permissionsService.getCurrentUser().subscribe(async (user) => {
       if (user?.username) {
         this.profileData.usuario = user.username;
         this.editData.usuario = user.username;
@@ -92,20 +102,94 @@ export class Profile implements OnInit {
       if (user?.email) {
         this.profileData.email = user.email;
         this.editData.email = user.email;
+        // Prioriza datos reales de Supabase para que coincidan con la BD.
+        await this.loadProfileFromDatabase(user.email);
+        await this.loadAssignedTicketsFromDatabase();
       }
     });
 
     this.editData = { ...this.profileData };
   }
 
+  private async loadProfileFromDatabase(email: string): Promise<void> {
+    try {
+      const dbUser = await this.supabaseService.getUsuarioByEmail(email);
+      if (!dbUser) {
+        return;
+      }
+
+      this.currentUserDbId = typeof dbUser.id === 'number' ? dbUser.id : null;
+
+      const fechaBD = this.normalizeDateToIso(dbUser.fecha_inicio);
+      this.profileData = {
+        nombreCompleto: dbUser.nombre_completo ?? this.profileData.nombreCompleto,
+        usuario: dbUser.username ?? this.profileData.usuario,
+        email: dbUser.email ?? this.profileData.email,
+        telefono: dbUser.telefono ?? this.profileData.telefono,
+        fechaNacimiento: fechaBD ?? this.profileData.fechaNacimiento,
+        direccion: dbUser.direccion ?? this.profileData.direccion,
+      };
+      this.editData = { ...this.profileData };
+    } catch (error) {
+      console.error('No se pudo cargar perfil desde Supabase:', error);
+    }
+  }
+
+  private normalizeDateToIso(value: unknown): string | null {
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      return null;
+    }
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return value;
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+
+    return date.toISOString().split('T')[0];
+  }
+
   loadAssignedTickets() {
-    this.assignedTickets = [
-      { id: 102, titulo: 'Actualizar dashboard de soporte', estado: 'En progreso', prioridad: 'Media', fechaLimite: '2026-03-14' },
-      { id: 108, titulo: 'Corregir bug en exportacion CSV', estado: 'Pendiente', prioridad: 'Alta', fechaLimite: '2026-03-12' },
-      { id: 111, titulo: 'Ajustar copy de onboarding', estado: 'Hecho', prioridad: 'Baja', fechaLimite: '2026-03-09' },
-      { id: 115, titulo: 'Revisar permisos por rol', estado: 'En progreso', prioridad: 'Alta', fechaLimite: '2026-03-16' },
-    ];
+    // kept for backwards compatibility; real data comes from loadAssignedTicketsFromDatabase()
     this.recalculateSummary();
+  }
+
+  private async loadAssignedTicketsFromDatabase(): Promise<void> {
+    if (!this.currentUserDbId) return;
+    try {
+      const allTickets = await this.ticketDataService.loadTickets();
+      const mine = allTickets.filter((t) => t.assignedToId === this.currentUserDbId);
+      this.assignedTickets = mine.map((t) => ({
+        id: t.id,
+        titulo: t.title,
+        estado: this.mapEstado(t.status),
+        prioridad: t.priority === 'Urgente' || t.priority === 'Alta' ? 'Alta' : t.priority === 'Media' ? 'Media' : 'Baja',
+        fechaLimite: t.dueDate || 'Sin fecha',
+      }));
+      this.recalculateSummary();
+    } catch (error) {
+      console.error('Error cargando tickets asignados:', error);
+    }
+  }
+
+  private mapEstado(status: string): AssignedTicket['estado'] {
+    switch (status) {
+      case 'En Progreso': return 'En progreso';
+      case 'Hecho': return 'Hecho';
+      case 'Bloqueado': return 'Revision';
+      default: return 'Pendiente';
+    }
+  }
+
+  loadPermissionBreakdown() {
+    this.permissionsService.getPermissionBreakdown().subscribe((breakdown) => {
+      this.directPermissions = breakdown.directPermissions;
+      this.groupPermissions = breakdown.groupPermissions;
+      this.effectivePermissions = breakdown.effectivePermissions;
+    });
   }
 
   recalculateSummary() {
@@ -145,8 +229,25 @@ export class Profile implements OnInit {
     }
   }
 
-  saveProfile() {
+  async saveProfile() {
     this.profileData = { ...this.editData };
+
+    const dbUserId = this.currentUserDbId
+      ?? (await this.supabaseService.getUsuarioByEmail(this.profileData.email))?.id
+      ?? null;
+
+    if (typeof dbUserId === 'number') {
+      await this.supabaseService.updateUsuario(dbUserId, {
+        nombre_completo: this.profileData.nombreCompleto,
+        username: this.profileData.usuario,
+        email: this.profileData.email.trim().toLowerCase(),
+        telefono: this.profileData.telefono,
+        direccion: this.profileData.direccion,
+        fecha_inicio: this.normalizeDateToIso(this.profileData.fechaNacimiento),
+      });
+      this.currentUserDbId = dbUserId;
+    }
+
     // Save to localStorage for now
     localStorage.setItem('nombreCompleto', this.profileData.nombreCompleto);
     localStorage.setItem('usuario', this.profileData.usuario);
@@ -159,7 +260,7 @@ export class Profile implements OnInit {
     this.messageService.add({
       severity: 'success',
       summary: 'Éxito',
-      detail: 'Perfil actualizado correctamente'
+      detail: 'Perfil actualizado correctamente en la app y en Supabase'
     });
   }
 

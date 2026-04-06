@@ -7,7 +7,7 @@
   <div class="flex gap-2 mb-3">
     <!-- Solo visible si tiene permiso de AGREGAR -->
     <button
-      *ifHasPermission="'users_add'"
+      *ifHasPermission="'user:add'"
       pButton
       label="Nuevo Usuario"
       icon="pi pi-plus"
@@ -20,6 +20,7 @@
     <ng-template pTemplate="header">
       <tr>
         <th>ID</th>
+        <th>Nombre</th>
         <th>Usuario</th>
         <th>Email</th>
         <th>Tipo</th>
@@ -31,13 +32,14 @@
     <ng-template pTemplate="body" let-user>
       <tr>
         <td>{{ user.userId }}</td>
+        <td>{{ user.nombreCompleto }}</td>
         <td>{{ user.username }}</td>
         <td>{{ user.email }}</td>
         <td>
           <p-tag [value]="getUserTypeLabel(user)" [severity]="getUserTypeSeverity(user)"></p-tag>
         </td>
         <td>
-          <span class="permission-count">{{ user.permissions.length }} permisos</span>
+          <span class="permission-count">{{ user.permissionsCount }} permisos</span>
         </td>
         <td>
           <p-tag [value]="user.status" [severity]="user.status === 'Activo' ? 'success' : 'danger'"></p-tag>
@@ -45,7 +47,7 @@
         <td>
           <div class="flex gap-2">
             <button
-              *ifHasPermission="'users_edit'"
+              *ifHasPermission="'user:edit'"
               pButton
               icon="pi pi-pencil"
               class="p-button-rounded p-button-warning p-button-text"
@@ -55,7 +57,7 @@
               tooltipPosition="top"
             ></button>
             <button
-              *ifHasPermission="'users_edit'"
+              *ifHasPermission="'user:manage'"
               pButton
               icon="pi pi-shield"
               class="p-button-rounded p-button-info p-button-text"
@@ -65,7 +67,7 @@
               tooltipPosition="top"
             ></button>
             <button
-              *ifHasPermission="'users_delete'"
+              *ifHasPermission="'user:delete'"
               pButton
               icon="pi pi-trash"
               class="p-button-rounded p-button-danger p-button-text"
@@ -91,6 +93,11 @@
 >
   <div class="user-form">
     <div class="form-field">
+      <label for="nombreCompleto">Nombre completo *</label>
+      <input id="nombreCompleto" pInputText [(ngModel)]="formModel.nombreCompleto" placeholder="Nombre completo" />
+    </div>
+
+    <div class="form-field">
       <label for="username">Usuario *</label>
       <input id="username" pInputText [(ngModel)]="formModel.username" placeholder="Nombre de usuario" />
     </div>
@@ -101,7 +108,19 @@
     </div>
 
     <div class="form-field">
-      <small class="text-muted">No hay roles predefinidos. Este usuario se gestionará por permisos.</small>
+      <label for="rol">Rol inicial</label>
+      <p-select
+        inputId="rol"
+        [options]="roleOptions"
+        optionLabel="label"
+        optionValue="value"
+        [(ngModel)]="formModel.rol"
+      ></p-select>
+    </div>
+
+    <div class="form-field" *ngIf="isNewUser">
+      <label for="password">Contraseña inicial *</label>
+      <input id="password" type="password" pInputText [(ngModel)]="formModel.password" placeholder="Contraseña" />
     </div>
 
     <div class="form-field">
@@ -126,37 +145,66 @@
 <p-dialog
   [(visible)]="displayPermissionsDialog"
   [modal]="true"
-  [style]="{ width: '700px' }"
+  [style]="{ width: '820px' }"
+  [contentStyle]="{ 'overflow-y': 'auto', 'max-height': '70vh' }"
   [header]="'Gestionar permisos: ' + (selectedUser?.username || '')"
 >
   <div class="permissions-form">
-    <p class="info-text">Selecciona los permisos que deseas asignar. Los cambios se aplican al guardar.</p>
+    <p class="info-text">Selecciona grupo y permisos que tendrá el usuario dentro de ese grupo.</p>
 
     <div class="permission-add-row">
       <p-select
-        [options]="remainingPermissionOptions"
+        [options]="groupOptions"
         optionLabel="label"
         optionValue="value"
-        [(ngModel)]="selectedPermissionOption"
-        placeholder="Selecciona un permiso"
+        [(ngModel)]="selectedGroupIdForPermission"
+        placeholder="Selecciona un grupo"
         styleClass="permission-select"
       ></p-select>
-      <button pButton icon="pi pi-plus" label="Agregar" (click)="addPermissionToList()"></button>
+      <button pButton icon="pi pi-plus" label="Agregar grupo" (click)="addGroupToPermissions()"></button>
     </div>
 
     <div class="permissions-list">
-      <div class="permission-item" *ngFor="let perm of editablePermissions; let i = index">
-        <span class="permission-label">{{ perm }}</span>
-        <button
-          pButton
-          icon="pi pi-times"
-          severity="danger"
-          size="small"
-          [text]="true"
-          (click)="removePermissionFromList(i)"
-        ></button>
+      <div class="permission-item" *ngFor="let row of groupPermissionRows">
+        <div class="permission-row-header">
+          <strong>{{ row.groupName }}</strong>
+          <button
+            pButton
+            icon="pi pi-trash"
+            severity="danger"
+            size="small"
+            [text]="true"
+            (click)="removeGroupFromPermissions(row.groupId)"
+          ></button>
+        </div>
+
+        <div class="permission-add-row">
+          <p-select
+            [options]="getRemainingPermissionOptionsForGroup(row.groupId)"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="row.selectedPermissionOption"
+            placeholder="Selecciona un permiso"
+            styleClass="permission-select"
+          ></p-select>
+          <button pButton icon="pi pi-plus" label="Agregar" (click)="addPermissionToGroup(row.groupId)"></button>
+        </div>
+
+        <div class="permission-badges">
+          <span class="permission-label" *ngFor="let perm of row.permissions">
+            {{ perm }}
+            <button
+              pButton
+              icon="pi pi-times"
+              severity="danger"
+              size="small"
+              [text]="true"
+              (click)="removePermissionFromGroup(row.groupId, perm)"
+            ></button>
+          </span>
+        </div>
       </div>
-      <div class="empty-permissions" *ngIf="!editablePermissions.length">Sin permisos asignados.</div>
+      <div class="empty-permissions" *ngIf="!groupPermissionRows.length">Sin grupos/permisos asignados.</div>
     </div>
 
     <div class="permission-summary">

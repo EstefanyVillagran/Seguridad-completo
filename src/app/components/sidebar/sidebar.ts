@@ -18,6 +18,9 @@ import { TooltipModule } from 'primeng/tooltip';
 export class Sidebar implements OnInit {
   selectedGroup: Group | null = null;
   currentUsername = 'Usuario Demo';
+  currentPermissions: string[] = [];
+  hasGroupOrUserAccess = false;
+  hasQuickAccess = false;
 
   constructor(
     private auth: AuthService,
@@ -37,7 +40,27 @@ export class Sidebar implements OnInit {
 
     this.groupService.selectedGroup$.subscribe((group) => {
       this.selectedGroup = group;
+      this.updateSectionAccess();
     });
+
+    this.permissionsService.getPermissions().subscribe((perms) => {
+      this.currentPermissions = perms;
+      this.updateSectionAccess();
+    });
+  }
+
+  get canEditSelectedGroup(): boolean {
+    if (!this.selectedGroup) {
+      return false;
+    }
+
+    return this.currentPermissions.includes('group:edit')
+      || this.currentPermissions.includes(`group:edit:${this.selectedGroup.id}`);
+  }
+
+  private updateSectionAccess(): void {
+    this.hasGroupOrUserAccess = this.canEditSelectedGroup || this.currentPermissions.includes('user:view');
+    this.hasQuickAccess = this.currentPermissions.includes('group:view') || this.currentPermissions.includes('user:view');
   }
 
   logout() {

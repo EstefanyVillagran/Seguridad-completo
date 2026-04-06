@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { PermissionsService } from './permissions-state.service';
+import { SupabaseService } from './supabase.service';
 
 export interface GroupUser {
   id: number;
@@ -29,95 +30,133 @@ export class GroupService {
   public selectedGroup$: Observable<Group | null> = this.selectedGroupSubject.asObservable();
   private currentUsername = '';
   private currentUserEmail = '';
+  private currentPermissions: string[] = [];
 
-  constructor(private permissionsService: PermissionsService) {
-    this.groupsSubject.next(this.loadGroups());
+  constructor(
+    private permissionsService: PermissionsService,
+    private supabaseService: SupabaseService,
+  ) {
+    this.groupsSubject.next(this.loadCachedGroups());
+    this.refreshGroups().catch((error) => {
+      console.error('Error cargando grupos desde Supabase:', error);
+    });
 
     this.permissionsService.getCurrentUser().subscribe((user) => {
       this.currentUsername = user?.username ?? '';
       this.currentUserEmail = user?.email?.toLowerCase() ?? '';
       this.ensureSelectedGroupForCurrentUser();
     });
+
+    this.permissionsService.getPermissions().subscribe((permissions) => {
+      this.currentPermissions = permissions;
+      this.ensureSelectedGroupForCurrentUser();
+    });
   }
 
   private buildDefaultGroups(): Group[] {
-    return [
-      {
-        id: 1,
-        name: 'Equipo Dev',
-        description: 'Equipo de desarrollo',
-        llmModel: 'GPT-4',
-        color: '#2563eb',
-        createdBy: 'superAdmin',
-        users: [
-          { id: 1, name: 'superAdmin', email: 'superadmin@empresa.com', role: 'Owner' },
-          { id: 2, name: 'Ana Ruiz', email: 'ana@empresa.com', role: 'Member' },
-          { id: 3, name: 'Luis Mena', email: 'luis@empresa.com', role: 'Member' },
-        ],
-      },
-      {
-        id: 2,
-        name: 'Soporte',
-        description: 'Equipo de soporte tecnico',
-        llmModel: 'Claude',
-        color: '#16a34a',
-        createdBy: 'superAdmin',
-        users: [
-          { id: 1, name: 'superAdmin', email: 'superadmin@empresa.com', role: 'Owner' },
-          { id: 2, name: 'usuario', email: 'usuario@empresa.com', role: 'Member' },
-          { id: 3, name: 'Mario Silva', email: 'mario@empresa.com', role: 'Member' },
-        ],
-      },
-      {
-        id: 3,
-        name: 'UX',
-        description: 'Equipo de experiencia de usuario',
-        llmModel: 'Gemini',
-        color: '#dc2626',
-        createdBy: 'superAdmin',
-        users: [
-          { id: 1, name: 'superAdmin', email: 'superadmin@empresa.com', role: 'Owner' },
-          { id: 2, name: 'Sofia Paz', email: 'sofia@empresa.com', role: 'Member' },
-        ],
-      },
-    ];
+    return [];
   }
 
-  private loadGroups(): Group[] {
+  private loadCachedGroups(): Group[] {
     const raw = localStorage.getItem(this.groupsStorageKey);
     if (!raw) {
-      const defaults = this.buildDefaultGroups();
-      localStorage.setItem(this.groupsStorageKey, JSON.stringify(defaults));
-      return defaults;
+      return this.buildDefaultGroups();
     }
 
     try {
       const parsed = JSON.parse(raw) as Group[];
       if (!Array.isArray(parsed) || parsed.length === 0) {
-        const defaults = this.buildDefaultGroups();
-        localStorage.setItem(this.groupsStorageKey, JSON.stringify(defaults));
-        return defaults;
+        return this.buildDefaultGroups();
       }
       return parsed;
     } catch {
-      const defaults = this.buildDefaultGroups();
-      localStorage.setItem(this.groupsStorageKey, JSON.stringify(defaults));
-      return defaults;
+      return this.buildDefaultGroups();
     }
   }
 
   private persistGroups(groups: Group[]): void {
     this.groupsSubject.next(groups);
     localStorage.setItem(this.groupsStorageKey, JSON.stringify(groups));
+    this.permissionsService.refreshCurrentPermissions();
     this.ensureSelectedGroupForCurrentUser();
   }
 
+  async refreshGroups(): Promise<Group[]> {
+    const [groups, memberships, users] = await Promise.all([
+      this.supabaseService.getGrupos(),
+      this.supabaseService.getGrupoMiembros(),
+      this.supabaseService.getUsuarios(),
+    ]);
+
+    const usersById = new Map<number, any>((users ?? []).map((user: any) => [user.id, user]));
+    const membershipsByGroup = new Map<number, any[]>();
+
+    for (const membership of memberships ?? []) {
+      const groupId = membership.grupo_id as number;
+      const items = membershipsByGroup.get(groupId) ?? [];
+      items.push(membership);
+      membershipsByGroup.set(groupId, items);
+    }
+
+    const mappedGroups = (groups ?? []).map((group: any, index: number) => {
+      const creator = usersById.get(group.creador_id);
+      const members = (membershipsByGroup.get(group.id) ?? [])
+        .map((membership: any) => {
+          const member = usersById.get(membership.usuario_id);
+          if (!member) {
+            return null;
+          }
+
+          return {
+            id: member.id,
+            name: member.username ?? member.nombre_completo ?? `usuario_${member.id}`,
+            email: member.email ?? '',
+            role: member.id === group.creador_id ? 'Owner' as const : 'Member' as const,
+          };
+        })
+        .filter((member): member is GroupUser => Boolean(member));
+
+      if (creator && !members.some((member) => member.id === creator.id)) {
+        members.unshift({
+          id: creator.id,
+          name: creator.username ?? creator.nombre_completo ?? `usuario_${creator.id}`,
+          email: creator.email ?? '',
+          role: 'Owner',
+        });
+      }
+
+      const palette = ['#2563eb', '#16a34a', '#dc2626', '#ea580c', '#7c3aed'];
+      const models = ['GPT-5.4', 'Claude 3.5', 'Gemini 2.0', 'GPT-4o'];
+
+      return {
+        id: group.id,
+        name: group.nombre,
+        description: group.descripcion ?? '',
+        llmModel: models[index % models.length],
+        color: palette[index % palette.length],
+        createdBy: creator?.username ?? creator?.nombre_completo ?? 'admin',
+        users: members,
+      } satisfies Group;
+    });
+
+    this.persistGroups(mappedGroups);
+    return mappedGroups;
+  }
+
   private isCurrentUserSuperAdmin(): boolean {
-    return this.currentUsername === 'superAdmin';
+    const normalizedUsername = this.currentUsername.toLowerCase();
+    return normalizedUsername === 'superadmin'
+      || normalizedUsername === 'admin'
+      || this.currentUserEmail === 'superadmin@marher.com'
+      || this.currentUserEmail === 'admin@marher.com';
   }
 
   private isCurrentUserInGroup(group: Group): boolean {
     if (this.isCurrentUserSuperAdmin()) {
+      return true;
+    }
+
+    if (this.currentPermissions.includes(`group:edit:${group.id}`)) {
       return true;
     }
 
@@ -179,36 +218,63 @@ export class GroupService {
     this.selectedGroupSubject.next(null);
   }
 
-  createGroup(group: Omit<Group, 'id'>): Group {
-    const groups = this.getAllGroups();
-    const newGroup: Group = {
-      ...group,
-      id: Math.max(...groups.map((item) => item.id), 0) + 1,
-      users: group.users.map((user) => ({ ...user })),
-    };
+  async createGroup(group: Omit<Group, 'id'>): Promise<Group> {
+    const creator = await this.supabaseService.getUsuarioByEmail(this.currentUserEmail);
+    if (!creator?.id) {
+      throw new Error('No se encontró el usuario creador en la base de datos.');
+    }
 
-    groups.push(newGroup);
-    this.persistGroups(groups);
+    const created = await this.supabaseService.createGrupo({
+      nombre: group.name.trim(),
+      descripcion: group.description?.trim() ?? null,
+      creador_id: creator.id,
+    });
+
+    const createdGroupId = created?.[0]?.id;
+    if (!createdGroupId) {
+      throw new Error('No se pudo crear el grupo en Supabase.');
+    }
+
+    await this.supabaseService.addMiembroToGrupo(createdGroupId, creator.id);
+    const refreshed = await this.refreshGroups();
+    const newGroup = refreshed.find((item) => item.id === createdGroupId);
+    if (!newGroup) {
+      throw new Error('No se pudo recargar el grupo creado.');
+    }
     return newGroup;
   }
 
-  updateGroup(updatedGroup: Group): void {
-    const groups = this.getAllGroups().map((group) => {
-      if (group.id !== updatedGroup.id) {
-        return group;
-      }
-
-      return {
-        ...updatedGroup,
-        users: updatedGroup.users.map((user) => ({ ...user })),
-      };
+  async updateGroup(updatedGroup: Group): Promise<void> {
+    await this.supabaseService.updateGrupo(updatedGroup.id, {
+      nombre: updatedGroup.name.trim(),
+      descripcion: updatedGroup.description?.trim() ?? null,
     });
 
-    this.persistGroups(groups);
+    await this.refreshGroups();
   }
 
-  deleteGroup(groupId: number): void {
-    const groups = this.getAllGroups().filter((group) => group.id !== groupId);
-    this.persistGroups(groups);
+  async deleteGroup(groupId: number): Promise<void> {
+    await this.supabaseService.deleteGrupo(groupId);
+    await this.refreshGroups();
+  }
+
+  async addUserToGroupByEmail(groupId: number, email: string): Promise<void> {
+    const user = await this.supabaseService.getUsuarioByEmail(email);
+    if (!user?.id) {
+      throw new Error('No existe un usuario registrado con ese correo.');
+    }
+
+    const existingMembers = this.getAllGroups().find((group) => group.id === groupId)?.users ?? [];
+    if (existingMembers.some((member) => member.id === user.id || member.email.toLowerCase() === email.toLowerCase())) {
+      throw new Error('Ese usuario ya pertenece al grupo.');
+    }
+
+    await this.supabaseService.addMiembroToGrupo(groupId, user.id);
+    await this.refreshGroups();
+  }
+
+  async removeUserFromGroup(groupId: number, userId: number): Promise<void> {
+    await this.supabaseService.removeMiembroFromGrupo(groupId, userId);
+    await this.refreshGroups();
   }
 }

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, AbstractControl } from '@angular/forms';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 
 /* PrimeNG */
@@ -11,6 +12,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DividerModule } from 'primeng/divider';
+import { DuplicateUserError, UsersService } from '../../../services/users.service';
 
 @Component({
   selector: 'app-register',
@@ -34,7 +36,12 @@ export class Register {
   activeStep: number = 0;
   registerForm: FormGroup;
 
-  constructor(private fb: FormBuilder, private messageService: MessageService) {
+  constructor(
+    private fb: FormBuilder,
+    private messageService: MessageService,
+    private usersService: UsersService,
+    private router: Router,
+  ) {
     this.registerForm = this.fb.group({
       nombreCompleto: ['', [Validators.required, this.notOnlySpacesValidator]],
       fechaNacimiento: [null, Validators.required],
@@ -93,14 +100,63 @@ export class Register {
     return this.registerForm.controls;
   }
 
-  registrar() {
+  async registrar() {
     if (this.registerForm.valid && this.esMayorDeEdad()) {
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Registro correcto',
-        detail: 'Usuario creado (sin backend)'
-      });
-      console.log('Formulario válido:', this.registerForm.value);
+      const form = this.registerForm.value;
+      const fecha = form.fechaNacimiento instanceof Date
+        ? form.fechaNacimiento.toISOString().split('T')[0]
+        : null;
+
+      try {
+        const created = await this.usersService.addUser({
+          nombreCompleto: form.nombreCompleto,
+          usuario: form.usuario,
+          email: form.email,
+          password: form.password,
+          rol: 'dev',
+          direccion: form.direccion,
+          telefono: form.telefono,
+          fechaInicio: fecha ?? undefined,
+        });
+
+        if (created?.[0]?.id) {
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Registro correcto',
+            detail: `Usuario creado en BD con id ${created[0].id}`
+          });
+          
+          // Redirige al login después de 2 segundos
+          setTimeout(() => {
+            this.router.navigate(['/login']);
+          }, 2000);
+          this.registerForm.reset();
+          return;
+        }
+
+        this.messageService.add({
+          severity: 'warn',
+          summary: 'Registro sin confirmacion',
+          detail: 'No se pudo confirmar el id del usuario creado'
+        });
+      } catch (error) {
+        console.error('Error creando usuario en Supabase:', error);
+
+        if (error instanceof DuplicateUserError) {
+          this.messageService.add({
+            severity: 'warn',
+            summary: 'Registro duplicado',
+            detail: error.message,
+          });
+          return;
+        }
+
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error de registro',
+          detail: 'No se pudo crear el usuario en Supabase'
+        });
+      }
     } else {
       this.messageService.add({
         severity: 'error',

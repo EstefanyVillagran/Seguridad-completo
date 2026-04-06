@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Fastify Microservices - Practica2",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Users - Login admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "http://localhost:3000/users-ms/login",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["users-ms", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@marher.com\",\n  \"password\": \"$p4$ww0rD1234\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Users - Permissions",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:3000/users-ms/permissions",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["users-ms", "permissions"]
+        }
+      }
+    },
+    {
+      "name": "Users - Register",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "http://localhost:3000/users-ms/users/register",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["users-ms", "users", "register"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nuevo@marher.com\",\n  \"username\": \"nuevo\",\n  \"password\": \"$p4$ww0rD1234\",\n  \"role\": \"dev\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Tickets - Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "http://localhost:3000/tickets-ms/tickets",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["tickets-ms", "tickets"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Ticket de prueba\",\n  \"description\": \"Validar fastify\",\n  \"groupId\": 1,\n  \"authorEmail\": \"pm@marher.com\",\n  \"status\": \"Pendiente\",\n  \"priority\": \"Alta\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Tickets - List",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:3000/tickets-ms/tickets",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["tickets-ms", "tickets"]
+        }
+      }
+    },
+    {
+      "name": "Groups - Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "http://localhost:3000/groups-ms/groups",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["groups-ms", "groups"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Equipo QA\",\n  \"description\": \"Grupo de pruebas\",\n  \"ownerEmail\": \"pm@marher.com\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Groups - List",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:3000/groups-ms/groups",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["groups-ms", "groups"]
+        }
+      }
+    }
+  ]
+}

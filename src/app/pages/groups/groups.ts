@@ -27,6 +27,7 @@ export class Groups implements OnInit {
   isNew = false;
   currentUser = 'Usuario Demo';
   currentUserEmail = 'user@example.com';
+  currentPermissions: string[] = [];
 
   groupNameEdit = '';
   userEmailToAdd = '';
@@ -57,7 +58,11 @@ export class Groups implements OnInit {
         this.currentUserEmail = user.email;
       }
 
-      this.loadGroups();
+      void this.loadGroups();
+    });
+
+    this.permissionsService.getPermissions().subscribe((permissions) => {
+      this.currentPermissions = permissions;
     });
 
     this.groupService.selectedGroup$.subscribe((group) => {
@@ -65,10 +70,11 @@ export class Groups implements OnInit {
       this.groupNameEdit = group?.name ?? '';
     });
 
-    this.loadGroups();
+    void this.loadGroups();
   }
 
-  loadGroups(): void {
+  async loadGroups(): Promise<void> {
+    await this.groupService.refreshGroups();
     this.groups = this.groupService.getGroupsForCurrentUser();
 
     if (!this.selectedGroup && this.groups.length) {
@@ -104,6 +110,15 @@ export class Groups implements OnInit {
   }
 
   editGroup(group: Group): void {
+    if (!this.canEditGroup(group)) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Sin permisos',
+        detail: 'No tienes permisos para editar este grupo.',
+      });
+      return;
+    }
+
     this.formData = {
       ...group,
       users: group.users.map((user) => ({ ...user })),
@@ -112,17 +127,26 @@ export class Groups implements OnInit {
     this.displayGroupDialog = true;
   }
 
-  deleteGroup(group: Group): void {
-    this.groupService.deleteGroup(group.id);
-    this.loadGroups();
-    this.messageService.add({
-      severity: 'success',
-      summary: 'Éxito',
-      detail: 'Grupo eliminado correctamente',
-    });
+  async deleteGroup(group: Group): Promise<void> {
+    try {
+      await this.groupService.deleteGroup(group.id);
+      await this.loadGroups();
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Éxito',
+        detail: 'Grupo eliminado correctamente',
+      });
+    } catch (error) {
+      console.error('Error eliminando grupo:', error);
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'No se pudo eliminar el grupo.',
+      });
+    }
   }
 
-  saveGroup(): void {
+  async saveGroup(): Promise<void> {
     if (!this.formData.name.trim()) {
       this.messageService.add({
         severity: 'warn',
@@ -132,35 +156,62 @@ export class Groups implements OnInit {
       return;
     }
 
-    if (this.isNew) {
-      const createdGroup = this.groupService.createGroup({
-        ...this.formData,
-        users: this.formData.users.map((user) => ({ ...user })),
-      });
-      this.loadGroups();
-      this.selectGroup(createdGroup);
+    try {
+      if (this.isNew) {
+        const createdGroup = await this.groupService.createGroup({
+          ...this.formData,
+          users: this.formData.users.map((user) => ({ ...user })),
+        });
+        await this.loadGroups();
+        this.selectGroup(createdGroup);
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Éxito',
+          detail: 'Grupo creado correctamente',
+        });
+      } else {
+        if (!this.canEditGroup(this.formData)) {
+          this.messageService.add({
+            severity: 'warn',
+            summary: 'Sin permisos',
+            detail: 'No tienes permisos para editar este grupo.',
+          });
+          return;
+        }
+
+        await this.groupService.updateGroup({
+          ...this.formData,
+          users: this.formData.users.map((user) => ({ ...user })),
+        });
+        await this.loadGroups();
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Éxito',
+          detail: 'Grupo actualizado correctamente',
+        });
+      }
+      this.displayGroupDialog = false;
+    } catch (error) {
+      console.error('Error guardando grupo:', error);
       this.messageService.add({
-        severity: 'success',
-        summary: 'Éxito',
-        detail: 'Grupo creado correctamente',
-      });
-    } else {
-      this.groupService.updateGroup({
-        ...this.formData,
-        users: this.formData.users.map((user) => ({ ...user })),
-      });
-      this.loadGroups();
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Éxito',
-        detail: 'Grupo actualizado correctamente',
+        severity: 'error',
+        summary: 'Error',
+        detail: error instanceof Error ? error.message : 'No se pudo guardar el grupo.',
       });
     }
-    this.displayGroupDialog = false;
   }
 
-  saveGroupNameConfig(): void {
+  async saveGroupNameConfig(): Promise<void> {
     if (!this.selectedGroup) {
+      return;
+    }
+
+    if (!this.canEditGroup(this.selectedGroup)) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Sin permisos',
+        detail: 'No tienes permisos para editar este grupo.',
+      });
       return;
     }
 
@@ -174,19 +225,28 @@ export class Groups implements OnInit {
       return;
     }
 
-    this.groupService.updateGroup({
-      ...this.selectedGroup,
-      name,
-    });
-    this.loadGroups();
-    this.messageService.add({
-      severity: 'success',
-      summary: 'Configuración guardada',
-      detail: 'Nombre del grupo actualizado.',
-    });
+    try {
+      await this.groupService.updateGroup({
+        ...this.selectedGroup,
+        name,
+      });
+      await this.loadGroups();
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Configuración guardada',
+        detail: 'Nombre del grupo actualizado.',
+      });
+    } catch (error) {
+      console.error('Error actualizando grupo:', error);
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'No se pudo actualizar el grupo.',
+      });
+    }
   }
 
-  addUserByEmail(): void {
+  async addUserByEmail(): Promise<void> {
     if (!this.selectedGroup) {
       return;
     }
@@ -203,36 +263,26 @@ export class Groups implements OnInit {
       return;
     }
 
-    const alreadyExists = this.selectedGroup.users.some((user) => user.email.toLowerCase() === email);
-    if (alreadyExists) {
+    try {
+      await this.groupService.addUserToGroupByEmail(this.selectedGroup.id, email);
+      await this.loadGroups();
+      this.userEmailToAdd = '';
+
       this.messageService.add({
-        severity: 'info',
-        summary: 'Usuario existente',
-        detail: 'Ese usuario ya pertenece al grupo.',
+        severity: 'success',
+        summary: 'Usuario agregado',
+        detail: `Se agregó ${email} al grupo ${this.selectedGroup.name}.`,
       });
-      return;
+    } catch (error) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'No se pudo agregar',
+        detail: error instanceof Error ? error.message : 'No se pudo agregar el usuario al grupo.',
+      });
     }
-
-    const nextId = Math.max(...this.selectedGroup.users.map((user) => user.id), 0) + 1;
-    const userName = email.split('@')[0];
-    this.groupService.updateGroup({
-      ...this.selectedGroup,
-      users: [
-        ...this.selectedGroup.users,
-        { id: nextId, name: userName, email, role: 'Member' },
-      ],
-    });
-    this.loadGroups();
-    this.userEmailToAdd = '';
-
-    this.messageService.add({
-      severity: 'success',
-      summary: 'Usuario agregado',
-      detail: `Se agregó ${email} al grupo ${this.selectedGroup.name}.`,
-    });
   }
 
-  removeUser(userId: number): void {
+  async removeUser(userId: number): Promise<void> {
     if (!this.selectedGroup) {
       return;
     }
@@ -251,19 +301,30 @@ export class Groups implements OnInit {
       return;
     }
 
-    this.groupService.updateGroup({
-      ...this.selectedGroup,
-      users: this.selectedGroup.users.filter((user) => user.id !== userId),
-    });
-    this.loadGroups();
-    this.messageService.add({
-      severity: 'success',
-      summary: 'Usuario eliminado',
-      detail: `${target.email} fue removido del grupo.`,
-    });
+    try {
+      await this.groupService.removeUserFromGroup(this.selectedGroup.id, userId);
+      await this.loadGroups();
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Usuario eliminado',
+        detail: `${target.email} fue removido del grupo.`,
+      });
+    } catch (error) {
+      console.error('Error eliminando usuario del grupo:', error);
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'No se pudo remover el usuario del grupo.',
+      });
+    }
   }
 
   hideDialog(): void {
     this.displayGroupDialog = false;
+  }
+
+  canEditGroup(group: Group): boolean {
+    return this.currentPermissions.includes('group:edit')
+      || this.currentPermissions.includes(`group:edit:${group.id}`);
   }
 }

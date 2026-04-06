@@ -104,6 +104,51 @@
     </div>
   </p-card>
 
+  <p-card class="permissions-card">
+    <ng-template pTemplate="title">Mis permisos</ng-template>
+    <ng-template pTemplate="subtitle">Desglose entre permisos propios y permisos heredados por grupo</ng-template>
+
+    <div class="permissions-sections">
+      <div class="permission-block">
+        <h3>Permisos propios</h3>
+        <div class="permission-chip-list" *ngIf="directPermissions.length; else noDirectPermissions">
+          <span class="permission-chip" *ngFor="let permission of directPermissions">{{ permission }}</span>
+        </div>
+        <ng-template #noDirectPermissions>
+          <p class="empty-permissions-text">No tienes permisos individuales asignados.</p>
+        </ng-template>
+      </div>
+
+      <div class="permission-block">
+        <h3>Permisos por grupo</h3>
+        <div class="group-permission-list" *ngIf="groupPermissions.length; else noGroupPermissions">
+          <div class="group-permission-card" *ngFor="let group of groupPermissions">
+            <div class="group-permission-header">
+              <strong>{{ group.groupName }}</strong>
+              <p-tag [value]="group.role" [severity]="group.role === 'Owner' ? 'warn' : 'info'"></p-tag>
+            </div>
+            <div class="permission-chip-list">
+              <span class="permission-chip" *ngFor="let permission of group.permissions">{{ permission }}</span>
+            </div>
+          </div>
+        </div>
+        <ng-template #noGroupPermissions>
+          <p class="empty-permissions-text">No tienes permisos heredados por grupos.</p>
+        </ng-template>
+      </div>
+
+      <div class="permission-block">
+        <h3>Permisos efectivos</h3>
+        <div class="permission-chip-list" *ngIf="effectivePermissions.length; else noEffectivePermissions">
+          <span class="permission-chip permission-chip-strong" *ngFor="let permission of effectivePermissions">{{ permission }}</span>
+        </div>
+        <ng-template #noEffectivePermissions>
+          <p class="empty-permissions-text">No hay permisos efectivos disponibles.</p>
+        </ng-template>
+      </div>
+    </div>
+  </p-card>
+
   <div class="summary-grid">
     <p-card styleClass="summary-card pending-card">
       <div class="summary-title">Pendientes</div>

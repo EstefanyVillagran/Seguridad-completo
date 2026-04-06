@@ -11,15 +11,6 @@
 
     <div class="simple-actions">
       <button
-        *ifHasPermission="'tickets_view'"
-        pButton
-        label="Ir a Tickets"
-        icon="pi pi-ticket"
-        class="p-button-primary"
-        routerLink="/tickets"
-      ></button>
-
-      <button
         pButton
         label="Ir a Mi Perfil"
         icon="pi pi-user"
@@ -30,16 +21,18 @@
   </p-card>
 </div>
 
-<div class="home-container" *ngIf="!isLoading && canViewGroups && !selectedGroup">
+<div class="home-container" *ngIf="!isLoading && canViewGroups && (!selectedGroup || !canViewTickets)">
   <p-card styleClass="selector-card">
     <ng-template pTemplate="title">Selecciona tu grupo de trabajo</ng-template>
-    <ng-template pTemplate="subtitle">Escoge el espacio al que quieres entrar para abrir su dashboard.</ng-template>
+    <ng-template pTemplate="subtitle">
+      {{ canViewTickets ? 'Escoge el espacio al que quieres entrar para abrir su dashboard.' : 'Puedes ver tus grupos, pero no tienes permisos para ver tickets.' }}
+    </ng-template>
 
     <div class="group-grid">
       <div
         class="group-item"
         *ngFor="let group of groups"
-        (click)="selectGroup(group)"
+        (click)="canViewTickets && selectGroup(group)"
         [ngStyle]="{ 'border-color': group.color }"
       >
         <div class="group-item-header" [ngStyle]="{ 'background-color': group.color }">
@@ -47,25 +40,30 @@
         </div>
         <div class="group-item-body">
           <p>{{ group.description }}</p>
-          <span class="llm-chip" [ngStyle]="{ 'background-color': group.color }">
-            Espacio de trabajo
-          </span>
+
         </div>
       </div>
     </div>
   </p-card>
 </div>
 
-<div class="home-container" *ngIf="!isLoading && canViewGroups && selectedGroup">
+<div class="home-container" *ngIf="!isLoading && canViewGroups && canViewTickets && selectedGroup">
   <!-- Header del Dashboard -->
   <div class="dashboard-header">
     <div class="dashboard-title-row">
       <h2>Dashboard: {{ selectedGroup.name }}</h2>
-      <span class="llm-badge" [ngStyle]="{ 'background-color': selectedGroup.color }">
-        Grupo activo
-      </span>
+
     </div>
     <div class="dashboard-actions">
+      <div class="view-switch" aria-label="Cambiar vista de tickets">
+        <span class="view-switch-label" [class.active]="currentView === 'kanban'">Kanban</span>
+        <p-toggleswitch
+          [ngModel]="currentView === 'list'"
+          (ngModelChange)="currentView = $event ? 'list' : 'kanban'"
+        ></p-toggleswitch>
+        <span class="view-switch-label" [class.active]="currentView === 'list'">Lista</span>
+      </div>
+
       <button
         pButton
         label="Cambiar Grupo"
@@ -74,7 +72,7 @@
         (click)="clearSelectedGroup()">
       </button>
       <button
-        *ifHasPermission="'tickets_add'"
+        *ifHasPermission="'ticket:add'"
         pButton
         label="Crear Ticket"
         icon="pi pi-plus"
@@ -84,8 +82,7 @@
     </div>
   </div>
 
-  <!-- Resumen de Tickets (Estilo Kanban) -->
-  <div class="ticket-summary">
+  <div *ngIf="currentView === 'kanban'" class="ticket-summary">
     <p-card header="Total" subheader="{{ totalTickets }} tickets" styleClass="status-card status-total">
       <div class="status-icon">
         <i class="pi pi-chart-bar"></i>
@@ -113,7 +110,41 @@
     </p-card>
   </div>
 
-  <div class="kanban-filters">
+  <div class="quick-filters">
+    <div class="quick-filters-label">Filtros rápidos:</div>
+    <button
+      pButton
+      type="button"
+      label="Mis tickets"
+      icon="pi pi-user"
+      [severity]="quickFilter === 'myTickets' ? 'primary' : 'secondary'"
+      [outlined]="quickFilter !== 'myTickets'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'myTickets' ? 'none' : 'myTickets')"
+    ></button>
+    <button
+      pButton
+      type="button"
+      label="Sin asignar"
+      icon="pi pi-exclamation-circle"
+      [severity]="quickFilter === 'unassigned' ? 'primary' : 'secondary'"
+      [outlined]="quickFilter !== 'unassigned'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'unassigned' ? 'none' : 'unassigned')"
+    ></button>
+    <button
+      pButton
+      type="button"
+      label="Prioridad alta"
+      icon="pi pi-arrow-up"
+      [severity]="quickFilter === 'highPriority' ? 'danger' : 'secondary'"
+      [outlined]="quickFilter !== 'highPriority'"
+      class="p-button-sm"
+      (click)="setQuickFilter(quickFilter === 'highPriority' ? 'none' : 'highPriority')"
+    ></button>
+  </div>
+
+  <div *ngIf="currentView === 'kanban'" class="kanban-filters">
     <button
       *ngFor="let status of statusFilters"
       pButton
@@ -126,7 +157,7 @@
     </button>
   </div>
 
-  <div class="kanban-board">
+  <div *ngIf="currentView === 'kanban'" class="kanban-board">
     <div class="kanban-column pending">
       <div class="kanban-header">
         <h3>Pendiente</h3>
@@ -135,7 +166,12 @@
       <div class="kanban-list">
         <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Pendiente')">
           <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
-          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-priority">Prioridad: {{ ticket.priority }}</small>
+          <div class="ticket-meta-row">
+            <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+          </div>
+          <small class="ticket-assignee">Asignado: {{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-date">Creado: {{ ticket.createdAt | date:'shortDate' }}</small>
         </div>
       </div>
     </div>
@@ -148,7 +184,12 @@
       <div class="kanban-list">
         <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('En Progreso')">
           <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
-          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-priority">Prioridad: {{ ticket.priority }}</small>
+          <div class="ticket-meta-row">
+            <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+          </div>
+          <small class="ticket-assignee">Asignado: {{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-date">Creado: {{ ticket.createdAt | date:'shortDate' }}</small>
         </div>
       </div>
     </div>
@@ -161,7 +202,12 @@
       <div class="kanban-list">
         <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Hecho')">
           <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
-          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-priority">Prioridad: {{ ticket.priority }}</small>
+          <div class="ticket-meta-row">
+            <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+          </div>
+          <small class="ticket-assignee">Asignado: {{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-date">Creado: {{ ticket.createdAt | date:'shortDate' }}</small>
         </div>
       </div>
     </div>
@@ -174,18 +220,23 @@
       <div class="kanban-list">
         <div class="kanban-ticket" *ngFor="let ticket of getFilteredTicketsByStatus('Bloqueado')">
           <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
-          <small>{{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-priority">Prioridad: {{ ticket.priority }}</small>
+          <div class="ticket-meta-row">
+            <p-tag [value]="ticket.status" [severity]="getStatusSeverity(ticket.status)"></p-tag>
+          </div>
+          <small class="ticket-assignee">Asignado: {{ ticket.assignee || 'Sin asignar' }}</small>
+          <small class="ticket-date">Creado: {{ ticket.createdAt | date:'shortDate' }}</small>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="recent-tickets mt-5">
+  <div *ngIf="currentView === 'list'" class="recent-tickets mt-5">
     <p-card>
       <ng-template pTemplate="title">
         Tickets Asignados a Ti ({{ assignedTickets.length }})
       </ng-template>
-      <p-table [value]="assignedTickets" [tableStyle]="{ 'min-width': '35rem' }">
+      <p-table [value]="filteredAssignedTickets" [tableStyle]="{ 'min-width': '35rem' }">
         <ng-template pTemplate="header">
           <tr>
             <th>ID</th>
@@ -214,12 +265,12 @@
   </div>
 
   <!-- Lista de Tickets Recientes -->
-  <div class="recent-tickets mt-5">
+  <div *ngIf="currentView === 'list'" class="recent-tickets mt-5">
     <p-card>
       <ng-template pTemplate="title">
         Tickets Recientes ({{ totalTickets }} en total)
       </ng-template>
-      <p-table [value]="recentTickets" [tableStyle]="{ 'min-width': '50rem' }">
+      <p-table [value]="filteredRecentTickets" [tableStyle]="{ 'min-width': '50rem' }">
         <ng-template pTemplate="header">
           <tr>
             <th>ID</th>

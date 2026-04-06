@@ -39,64 +39,43 @@
       <i class="pi pi-folder-open"></i> Espacio seleccionado
     </p>
 
-    <div class="nav-section">
-      <h5 class="nav-subsection-title">Gestión de Tickets</h5>
-      <button
-        pButton
-        label="Kanban"
-        icon="pi pi-th-large"
-        routerLink="/tickets"
-        class="w-full mb-2 p-button-rounded p-button-text p-button-sm"
-        pTooltip="Tablero Kanban para gestionar tickets"
-        tooltipPosition="right"
-      ></button>
-    </div>
+    <ng-container *ngIf="hasGroupOrUserAccess">
+      <div class="nav-section">
+        <h5 class="nav-subsection-title">Administración</h5>
 
-    <div class="nav-section">
-      <h5 class="nav-subsection-title">Administración</h5>
+        <button
+          *ngIf="canEditSelectedGroup"
+          pButton
+          label="Config. Grupo"
+          icon="pi pi-sliders-h"
+          routerLink="/groups"
+          class="w-full mb-2 p-button-rounded p-button-text p-button-sm"
+          pTooltip="Editar grupo, miembros y configuración"
+          tooltipPosition="right"
+        ></button>
 
-      <button
-        *ifHasPermission="'groups_edit'"
-        pButton
-        label="Config. Grupo"
-        icon="pi pi-sliders-h"
-        routerLink="/groups"
-        class="w-full mb-2 p-button-rounded p-button-text p-button-sm"
-        pTooltip="Editar grupo, miembros y configuración"
-        tooltipPosition="right"
-      ></button>
-
-      <button
-        *ifHasPermission="'users_view'"
-        pButton
-        label="Gestión Usuarios"
-        icon="pi pi-user-multiple"
-        routerLink="/users"
-        class="w-full mb-3 p-button-rounded p-button-text p-button-sm"
-        pTooltip="Crear, editar y gestionar permisos de usuarios"
-        tooltipPosition="right"
-      ></button>
-    </div>
+        <button
+          *ifHasPermission="'user:view'"
+          pButton
+          label="Gestión Usuarios"
+          icon="pi pi-user-multiple"
+          routerLink="/users"
+          class="w-full mb-3 p-button-rounded p-button-text p-button-sm"
+          pTooltip="Crear, editar y gestionar permisos de usuarios"
+          tooltipPosition="right"
+        ></button>
+      </div>
+    </ng-container>
 
     <hr style="margin: 1rem 0; border-color: #e5e7eb" />
   </div>
 
   <!-- NAVEGACIÓN SECUNDARIA (Grupos, Usuarios si no hay grupo seleccionado) -->
-  <div *ngIf="!selectedGroup" class="nav-section">
+  <div *ngIf="!selectedGroup && hasQuickAccess" class="nav-section">
     <h4 class="nav-section-title">Acceso Rápido</h4>
-    <button
-      *ifHasPermission="'tickets_view'"
-      pButton
-      label="Kanban"
-      icon="pi pi-th-large"
-      routerLink="/tickets"
-      class="w-full mb-2 p-button-rounded p-button-text"
-      pTooltip="Abrir tablero de tickets"
-      tooltipPosition="right"
-    ></button>
 
     <button
-      *ifHasPermission="'groups_view'"
+      *ifHasPermission="'group:view'"
       pButton
       label="Mis Grupos"
       icon="pi pi-users"
@@ -107,7 +86,7 @@
     ></button>
 
     <button
-      *ifHasPermission="'users_view'"
+      *ifHasPermission="'user:view'"
       pButton
       label="Usuarios"
       icon="pi pi-user-multiple"

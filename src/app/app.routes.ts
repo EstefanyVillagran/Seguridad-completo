@@ -6,6 +6,7 @@ import { Home } from './pages/home/home';
 import { MainLayout } from './layout/main-layout/main-layout';
 import { AuthGuard } from './guards/auth.guard';
 import { permissionsGuard } from './guards/permissions.guard';
+import { selectedGroupGuard } from './guards/selected-group.guard';
 import { Groups } from './pages/groups/groups';
 import { Profile } from './pages/profile/profile';
 import { User } from './pages/user/user';
@@ -28,16 +29,17 @@ export const routes: Routes = [
       {
         path: 'groups',
         component: Groups,
-        canActivate: [permissionsGuard('groups_view')],
+        canActivate: [permissionsGuard('group:view'), selectedGroupGuard],
       },
       {
         path: 'users',
         component: User,
-        canActivate: [permissionsGuard('users_view')],
+        canActivate: [permissionsGuard('user:view'), selectedGroupGuard],
       },
       {
         path: 'tickets',
         component: Ticket,
+        canActivate: [selectedGroupGuard],
       },
       { path: 'profile', component: Profile },
     ],

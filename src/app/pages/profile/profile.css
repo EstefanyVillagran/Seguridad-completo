@@ -60,6 +60,79 @@
   box-shadow: 0 10px 30px rgba(2,6,23,0.08);
 }
 
+.permissions-card {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(2,6,23,0.08);
+}
+
+.permissions-sections {
+  display: grid;
+  gap: 1rem;
+}
+
+.permission-block {
+  padding: 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fcfdff;
+}
+
+.permission-block h3 {
+  margin: 0 0 0.75rem;
+  color: #0f172a;
+  font-size: 1rem;
+}
+
+.permission-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.permission-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.permission-chip-strong {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.group-permission-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.group-permission-card {
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  padding: 0.9rem;
+  background: #f8fbff;
+}
+
+.group-permission-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.empty-permissions-text {
+  margin: 0;
+  color: #64748b;
+}
+
 .profile-header {
   display: flex;
   align-items: center;
@@ -163,5 +236,10 @@
 
   .form-row {
     grid-template-columns: 1fr;
+  }
+
+  .group-permission-header {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

@@ -1,0 +1,106 @@
+  {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "APIs de muestra - Marher",
+  "baseUrl": "https://spatial-delcine-devemma-edfc3f92.koyeb.app",
+  "endpoints": {
+    "POST /login": {
+      "request": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "required": ["statusCode", "intOpCode", "data"],
+        "properties": {
+          "statusCode": { "type": "integer" },
+          "intOpCode": { "type": "integer" },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["permissions"],
+                "properties": {
+                  "email": { "type": ["string", "null"] },
+                  "username": { "type": ["string", "null"] },
+                  "permissions": { "type": "array", "items": { "type": "string" } }
+                },
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["permissions"],
+                  "properties": {
+                    "email": { "type": ["string", "null"] },
+                    "username": { "type": ["string", "null"] },
+                    "permissions": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            ]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "GET /permissions": {
+      "response": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "data": {
+                "oneOf": [
+                  { "type": "array", "items": { "type": "string" } },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "permissions": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "POST /users (local app service)": {
+      "request": {
+        "type": "object",
+        "required": ["nombreCompleto", "usuario", "email", "password", "rol"],
+        "properties": {
+          "nombreCompleto": { "type": "string", "minLength": 1 },
+          "usuario": { "type": "string", "minLength": 1 },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 1 },
+          "rol": { "type": "string", "enum": ["admin", "pm", "dev", "support"] },
+          "direccion": { "type": ["string", "null"] },
+          "telefono": { "type": ["string", "null"] },
+          "fechaInicio": { "type": ["string", "null"], "format": "date" }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

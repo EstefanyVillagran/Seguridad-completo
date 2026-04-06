@@ -7,7 +7,7 @@
       <p>Administra configuración del espacio de trabajo y usuarios por correo.</p>
     </div>
     <button
-      *ifHasPermission="'groups_add'"
+      *ifHasPermission="'group:add'"
       pButton
       type="button"
       icon="pi pi-plus"
@@ -40,14 +40,14 @@
             <td>{{ group.users.length }}</td>
             <td>
               <button
-                *ifHasPermission="'groups_edit'"
+                *ngIf="canEditGroup(group)"
                 pButton
                 icon="pi pi-pencil"
                 class="p-button-rounded p-button-warning p-button-sm"
                 (click)="editGroup(group)"
               ></button>
               <button
-                *ifHasPermission="'groups_delete'"
+                *ifHasPermission="'group:delete'"
                 pButton
                 icon="pi pi-trash"
                 class="p-button-rounded p-button-danger p-button-sm ml-2"
@@ -70,11 +70,11 @@
             id="groupName"
             pInputText
             [(ngModel)]="groupNameEdit"
-            [disabled]="false"
+            [disabled]="!canEditGroup(group)"
             placeholder="Nombre del grupo"
           />
           <button
-            *ifHasPermission="'groups_edit'"
+            *ngIf="canEditGroup(group)"
             pButton
             type="button"
             label="Guardar"
@@ -94,7 +94,7 @@
             placeholder="usuario@empresa.com"
           />
           <button
-            *ifHasPermission="'groups_add'"
+            *ifHasPermission="'group:manage'"
             pButton
             type="button"
             label="Añadir"
@@ -121,7 +121,7 @@
             <td>{{ user.role }}</td>
             <td>
               <button
-                *ifHasPermission="'groups_delete'"
+                *ifHasPermission="'group:manage'"
                 pButton
                 type="button"
                 icon="pi pi-user-minus"

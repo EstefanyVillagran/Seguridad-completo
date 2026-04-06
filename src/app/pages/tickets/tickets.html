@@ -9,26 +9,20 @@
 
     <div class="header-actions">
       <div class="view-switch">
-        <button
-          pButton
-          type="button"
-          label="Kanban"
-          icon="pi pi-th-large"
-          [outlined]="currentView !== 'kanban'"
-          (click)="currentView = 'kanban'"
-        ></button>
-        <button
-          pButton
-          type="button"
-          label="Tabla"
-          icon="pi pi-table"
-          [outlined]="currentView !== 'table'"
-          (click)="currentView = 'table'"
-        ></button>
+        <span class="view-switch-label" [class.active]="currentView === 'kanban'">
+          <i class="pi pi-th-large"></i> Kanban
+        </span>
+        <p-toggleswitch
+          [ngModel]="currentView === 'table'"
+          (ngModelChange)="currentView = $event ? 'table' : 'kanban'"
+        ></p-toggleswitch>
+        <span class="view-switch-label" [class.active]="currentView === 'table'">
+          <i class="pi pi-table"></i> Lista
+        </span>
       </div>
 
       <button
-        *ifHasPermission="'tickets_add'"
+        *ifHasPermission="'ticket:add'"
         pButton
         label="Crear Ticket"
         icon="pi pi-plus"
@@ -102,13 +96,13 @@
               <div class="ticket-title">#{{ ticket.id }} - {{ ticket.title }}</div>
             </ng-template>
             <ng-template pTemplate="subtitle">
-              <div class="ticket-subtitle">Asignado: {{ ticket.assignedTo }}</div>
+              <div class="ticket-subtitle">Asignado: {{ ticket.assignedTo || 'Sin asignar' }}</div>
             </ng-template>
 
             <p class="ticket-desc">{{ ticket.description }}</p>
 
             <div class="ticket-meta">
-              <p-tag [value]="ticket.status" severity="info"></p-tag>
+              <p-tag [value]="ticket.status" [severity]="ticket.status === 'Pendiente' ? 'warn' : ticket.status === 'En Progreso' ? 'info' : ticket.status === 'Hecho' ? 'success' : 'danger'"></p-tag>
               <p-tag [value]="ticket.priority" [severity]="getPrioritySeverity(ticket.priority)"></p-tag>
             </div>
 
@@ -254,7 +248,7 @@
             [options]="assigneeOptions"
             optionLabel="label"
             optionValue="value"
-            [(ngModel)]="formModel.assignedTo"
+              [(ngModel)]="formModel.assignedToId"
             placeholder="Selecciona"
             [disabled]="!!selectedTicket && !canEditAllFields()"
           ></p-select>
