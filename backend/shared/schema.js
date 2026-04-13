@@ -2,10 +2,10 @@
 
 const envelopeSchema = {
   type: 'object',
-  required: ['statusCode', 'intOperationCode', 'data'],
+  required: ['statusCode', 'intOpCode', 'data'],
   properties: {
     statusCode: { type: 'integer' },
-    intOperationCode: { type: 'integer' },
+    intOpCode: { type: 'string' },
     data: {
       type: 'array',
       items: {

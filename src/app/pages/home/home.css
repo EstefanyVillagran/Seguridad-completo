@@ -16,6 +16,11 @@
   animation: fadeIn 0.5s ease-in-out;
 }
 
+.home-container:has(.dashboard-header) {
+  background: linear-gradient(180deg, rgba(245, 73, 39, 0.12) 0%, rgba(245, 73, 39, 0.04) 45%, rgba(255, 255, 255, 1) 100%);
+  border-radius: 12px;
+}
+
 .home-container ::ng-deep .p-card {
   border: 1px solid #dbe7f2;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
@@ -137,10 +142,10 @@
   color: #1d4ed8;
 }
 
-.dashboard-header h2 {
+.dashboard-header h1 {
   margin: 0;
   font-size: 2rem;
-  color: #334155;
+  color: #f54927;
 }
 
 .llm-badge {
@@ -309,6 +314,35 @@
 
 .status-blocked { border-color: #ef4444; } /* red-500 */
 .status-blocked .status-icon { color: #ef4444; }
+
+.priority-summary {
+  margin-top: 0.25rem;
+}
+
+.priority-high { border-color: #dc2626; }
+.priority-high .status-icon { color: #dc2626; }
+
+.priority-medium { border-color: #f59e0b; }
+.priority-medium .status-icon { color: #f59e0b; }
+
+.priority-low { border-color: #16a34a; }
+.priority-low .status-icon { color: #16a34a; }
+
+.group-summary {
+  margin: 1.15rem 0;
+}
+
+.charts-grid {
+  margin: 1rem 0 1.2rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.chart-wrap {
+  position: relative;
+  height: 280px;
+}
 
 .recent-tickets .p-card {
   border-radius: 8px;

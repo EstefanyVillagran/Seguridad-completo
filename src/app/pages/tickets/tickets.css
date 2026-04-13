@@ -13,9 +13,16 @@
 	gap: 1rem;
 	margin-bottom: 1rem;
 	flex-wrap: wrap;
+	transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
 }
 
-.kanban-header h2 {
+.kanban-column.drop-hover {
+	border-color: #2563eb;
+	box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18), 0 10px 24px rgba(15, 23, 42, 0.12);
+	transform: translateY(-2px);
+}
+
+.kanban-header h1 {
 	margin: 0;
 	color: #0f172a;
 }
@@ -134,7 +141,7 @@
 	box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
 }
 
-.ticket-card[draggable='false'] {
+.ticket-card.non-draggable {
 	cursor: default;
 	opacity: 0.9;
 }

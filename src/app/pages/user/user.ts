@@ -14,7 +14,6 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
 import { PermissionsService } from '../../services/permissions-state.service';
 import { GroupService } from '../../services/group.service';
 import { DuplicateUserError, UsersService } from '../../services/users.service';
-import { SupabaseService } from '../../services/supabase.service';
 
 interface UserFormModel {
   userId: string;
@@ -121,34 +120,43 @@ export class User implements OnInit {
     private permissionsService: PermissionsService,
     private groupService: GroupService,
     private usersService: UsersService,
-    private supabaseService: SupabaseService,
   ) {}
 
   async ngOnInit(): Promise<void> {
-    // Captura el email de sesión inmediatamente desde el valor actual del BehaviorSubject
     const currentUser = this.permissionsService.getCurrentUserSnapshot();
     if (currentUser?.email) {
       this.currentSessionEmail = currentUser.email.toLowerCase();
     }
-    // También actualiza si cambia en tiempo real
+
     this.permissionsService.getCurrentUser().subscribe((user) => {
       this.currentSessionEmail = user?.email?.toLowerCase() ?? '';
     });
 
-    // Carga en paralelo grupos y usuarios para no bloquear ninguno
-    const [, ] = await Promise.all([
-      this.groupService.refreshGroups().catch((error) => {
-        console.error('No se pudieron cargar grupos:', error);
-      }),
-      this.loadUsersFromDatabase(),
-    ]);
-
     this.refreshPermissionOptions();
     this.loadGroupOptions();
+    await this.loadUsersFromDatabase();
+
+    if (!this.groupService.getAllGroups().length) {
+      await this.groupService.refreshGroups().catch((error: unknown) => {
+        console.error('No se pudieron cargar grupos:', error);
+      });
+      this.refreshPermissionOptions();
+      this.loadGroupOptions();
+      return;
+    }
+
+    void this.groupService.refreshGroups()
+      .then(() => {
+        this.refreshPermissionOptions();
+        this.loadGroupOptions();
+      })
+      .catch((error: unknown) => {
+        console.error('No se pudieron refrescar grupos:', error);
+      });
   }
 
   private refreshPermissionOptions(): void {
-    const scopedGroupEditOptions: SelectItem[] = this.groupService.getAllGroups().map((group) => ({
+    const scopedGroupEditOptions: SelectItem[] = this.groupService.getAllGroups().map((group: any) => ({
       label: `Editar grupo: ${group.name}`,
       value: `group:edit:${group.id}`,
     }));
@@ -273,9 +281,11 @@ export class User implements OnInit {
 
   async openPermissionsDialog(user: UserRow): Promise<void> {
     this.selectedUser = user;
-    this.groupPermissionRows = await this.loadGroupPermissionRows(user.id);
+    this.groupPermissionRows = [];
     this.selectedGroupIdForPermission = null;
     this.displayPermissionsDialog = true;
+
+    this.groupPermissionRows = await this.loadGroupPermissionRows(user.id);
   }
 
   async savePermissions(): Promise<void> {
@@ -284,43 +294,17 @@ export class User implements OnInit {
     }
 
     const userId = this.selectedUser.id;
-    const allPermisos = await this.supabaseService.getPermisos();
-    const permisosByName = new Map<string, any>((allPermisos ?? []).map((permiso: any) => [permiso.nombre, permiso]));
-
-    const rowsToInsert: Array<{ grupo_id: number; usuario_id: number; permiso_id: number }> = [];
-
-    for (const assignment of this.groupPermissionRows) {
-      const members = await this.supabaseService.getMiembrosByGrupo(assignment.groupId);
-      const isMember = (members ?? []).some((member: any) => member.usuario_id === userId);
-
-      if (!isMember) {
-        await this.supabaseService.addMiembroToGrupo(assignment.groupId, userId);
-      }
-
-      for (const permissionName of assignment.permissions) {
-        let permiso = permisosByName.get(permissionName);
-        if (!permiso) {
-          permiso = await this.supabaseService.ensurePermiso(permissionName, `Permiso gestionado desde UI: ${permissionName}`);
-          if (permiso) {
-            permisosByName.set(permissionName, permiso);
-          }
-        }
-
-        if (permiso?.id) {
-          rowsToInsert.push({
-            grupo_id: assignment.groupId,
-            usuario_id: userId,
-            permiso_id: permiso.id,
-          });
-        }
-      }
-    }
-
-    await this.supabaseService.deleteGrupoUsuarioPermisosByUsuario(userId);
-    await this.supabaseService.addGrupoUsuarioPermisos(rowsToInsert);
+    await this.usersService.saveUserGroupPermissions(
+      userId,
+      this.groupPermissionRows.map((row) => ({
+        groupId: row.groupId,
+        permissions: [...row.permissions],
+      })),
+    );
 
     if (this.currentSessionEmail && this.currentSessionEmail === this.selectedUser.email.toLowerCase()) {
-      const permissionNames = await this.supabaseService.getPermissionNamesByUsuario(userId);
+      const rows = await this.usersService.getUserGroupPermissions(userId);
+      const permissionNames = [...new Set(rows.flatMap((row) => row.permissions || []))];
       this.permissionsService.setUserPermissions({
         userId: String(userId),
         username: this.selectedUser.username,
@@ -372,7 +356,7 @@ export class User implements OnInit {
       return;
     }
 
-    const selectedGroup = this.groupService.getAllGroups().find((group) => group.id === this.selectedGroupIdForPermission);
+    const selectedGroup = this.groupService.getAllGroups().find((group: any) => group.id === this.selectedGroupIdForPermission);
     if (!selectedGroup) {
       return;
     }
@@ -436,74 +420,32 @@ export class User implements OnInit {
   }
 
   private async loadUsersFromDatabase(): Promise<void> {
-    const [users, allAssignments] = await Promise.all([
-      this.supabaseService.getUsuarios(),
-      this.supabaseService.getGrupoUsuarioPermisos(),
-    ]);
+    const users = await this.usersService.getUsers();
 
-    let sourceUsers = users ?? [];
-    if (!sourceUsers.length && this.currentSessionEmail) {
-      const currentUser = await this.supabaseService.getUsuarioByEmail(this.currentSessionEmail);
-      if (currentUser) {
-        sourceUsers = [currentUser];
-      }
-    }
-
-    const permissionsCountByUser = new Map<number, number>();
-    for (const assignment of allAssignments ?? []) {
-      const userId = assignment?.usuario_id as number;
-      if (typeof userId !== 'number') {
-        continue;
-      }
-
-      const currentCount = permissionsCountByUser.get(userId) ?? 0;
-      permissionsCountByUser.set(userId, currentCount + 1);
-    }
-
-    this.users = sourceUsers.map((user: any) => ({
-      id: user.id,
+    this.users = (users ?? []).map((user: any) => ({
+      id: Number(user.id),
       userId: String(user.id),
-      nombreCompleto: user.nombre_completo ?? '',
+      nombreCompleto: user.nombreCompleto ?? user.username ?? '',
       username: user.username ?? '',
       email: user.email ?? '',
-      status: user.activo === false ? 'Inactivo' as const : 'Activo' as const,
-      permissionsCount: permissionsCountByUser.get(user.id) ?? 0,
+      status: user.status === 'Inactivo' ? 'Inactivo' as const : 'Activo' as const,
+      permissionsCount: Array.isArray(user.permissions) ? user.permissions.length : 0,
     }));
   }
 
   private loadGroupOptions(): void {
-    this.groupOptions = this.groupService.getAllGroups().map((group) => ({
+    this.groupOptions = this.groupService.getAllGroups().map((group: any) => ({
       label: group.name,
       value: group.id,
     }));
   }
 
   private async loadGroupPermissionRows(userId: number): Promise<GroupPermissionRow[]> {
-    const [assignments, permisos] = await Promise.all([
-      this.supabaseService.getGrupoUsuarioPermisosByUsuario(userId),
-      this.supabaseService.getPermisos(),
-    ]);
-
-    const permisoNameById = new Map<number, string>((permisos ?? []).map((permiso: any) => [permiso.id, permiso.nombre]));
-    const groupById = new Map<number, string>(this.groupService.getAllGroups().map((group) => [group.id, group.name]));
-    const grouped = new Map<number, Set<string>>();
-
-    for (const row of assignments ?? []) {
-      const groupId = row.grupo_id as number;
-      const permissionName = permisoNameById.get(row.permiso_id as number);
-      if (!permissionName) {
-        continue;
-      }
-
-      const bucket = grouped.get(groupId) ?? new Set<string>();
-      bucket.add(permissionName);
-      grouped.set(groupId, bucket);
-    }
-
-    return [...grouped.entries()].map(([groupId, permissions]) => ({
-      groupId,
-      groupName: groupById.get(groupId) ?? `Grupo ${groupId}`,
-      permissions: [...permissions],
+    const rows = await this.usersService.getUserGroupPermissions(userId);
+    return rows.map((row) => ({
+      groupId: Number(row.groupId),
+      groupName: row.groupName,
+      permissions: [...(row.permissions || [])],
       selectedPermissionOption: '',
     }));
   }

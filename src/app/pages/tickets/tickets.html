@@ -3,7 +3,7 @@
 <div class="kanban-page">
   <div class="kanban-header">
     <div>
-      <h2>Tickets</h2>
+      <h1>Tickets</h1>
       <p>Usa modo tablero o tabla para gestionar tickets segun el flujo del equipo.</p>
     </div>
 
@@ -70,26 +70,31 @@
     <div
       class="kanban-column"
       *ngFor="let status of columns"
-      (dragover)="allowDrop($event)"
-      (drop)="onDrop(status)"
+      [class.drop-hover]="dropHoverStatus === status"
+      pDroppable="tickets-board"
+      (onDragEnter)="onDropEnter(status)"
+      (onDragLeave)="onDropLeave(status)"
+      (onDrop)="onDrop(status, $event)"
     >
       <div class="column-header">
         <h3>{{ status }}</h3>
         <span>{{ getColumnCount(status) }}</span>
       </div>
 
-      <div class="ticket-list" (dragover)="allowDrop($event)" (drop)="onDrop(status)">
+      <div class="ticket-list">
         <div
           class="ticket-drop-target"
           *ngFor="let ticket of getTicketsByStatus(status)"
-          (dragover)="allowDrop($event)"
-          (drop)="onCardDrop($event, status)"
+          pDroppable="tickets-board"
+          (onDrop)="onCardDrop($event, status)"
         >
           <p-card
             class="ticket-card"
-            [attr.draggable]="canChangeStatus(ticket) ? true : false"
-            (dragstart)="onDragStart($event, ticket)"
-            (dragend)="onDragEnd()"
+            pDraggable="tickets-board"
+            [pDraggableDisabled]="!canChangeStatus(ticket)"
+            [class.non-draggable]="!canChangeStatus(ticket)"
+            (onDragStart)="onDragStart($event, ticket)"
+            (onDragEnd)="onDragEnd()"
             (click)="onTicketClick(ticket)"
           >
             <ng-template pTemplate="title">
@@ -185,7 +190,15 @@
       </div>
     </div>
 
-    <p-table [value]="filteredTableTickets" [tableStyle]="{ 'min-width': '58rem' }">
+    <p-table
+      [value]="filteredTableTickets"
+      [tableStyle]="{ 'min-width': '58rem' }"
+      [paginator]="true"
+      [rows]="10"
+      [rowsPerPageOptions]="[5, 10, 20]"
+      currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} tickets"
+      [showCurrentPageReport]="true"
+    >
       <ng-template pTemplate="header">
         <tr>
           <th>ID / Titulo</th>

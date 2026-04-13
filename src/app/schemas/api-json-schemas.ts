@@ -17,45 +17,27 @@ export const loginResponseSchema = {
   required: ['statusCode', 'intOpCode', 'data'],
   properties: {
     statusCode: { type: 'integer' },
-    intOpCode: { type: 'integer' },
+    intOpCode: { type: 'string' },
     data: {
-      oneOf: [
-        {
-          type: 'object',
-          required: ['permissions'],
-          properties: {
-            id: { type: ['string', 'null'] },
-            userId: { type: ['string', 'null'] },
-            email: { type: ['string', 'null'] },
-            username: { type: ['string', 'null'] },
-            name: { type: ['string', 'null'] },
-            permissions: {
-              type: 'array',
-              items: { type: 'string' },
-            },
-          },
-          additionalProperties: true,
-        },
-        {
-          type: 'array',
-          items: {
-            type: 'object',
-            required: ['permissions'],
-            properties: {
-              id: { type: ['string', 'null'] },
-              userId: { type: ['string', 'null'] },
-              email: { type: ['string', 'null'] },
-              username: { type: ['string', 'null'] },
-              name: { type: ['string', 'null'] },
-              permissions: {
-                type: 'array',
-                items: { type: 'string' },
-              },
-            },
-            additionalProperties: true,
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['permissions'],
+        properties: {
+          id: { type: ['string', 'number', 'null'] },
+          userId: { type: ['string', 'number', 'null'] },
+          email: { type: ['string', 'null'] },
+          username: { type: ['string', 'null'] },
+          name: { type: ['string', 'null'] },
+          token: { type: ['string', 'null'] },
+          tokenType: { type: ['string', 'null'] },
+          permissions: {
+            type: 'array',
+            items: { type: 'string' },
           },
         },
-      ],
+        additionalProperties: true,
+      },
     },
   },
   additionalProperties: true,

@@ -3,13 +3,14 @@
 <div class="login-wrapper">
   <div class="login-card">
     <div class="card-header">
+      <button type="button" class="brand-badge" (click)="onLogoClick()" aria-label="ERP logo">ERP</button>
       <i class="pi pi-lock header-icon"></i>
-      <h2>Acceso a tu cuenta</h2>
+      <h1>Acceso a tu cuenta</h1>
     </div>
     <small class="text-muted">Demo: superadmin@empresa.com / Admin@12345 o usuario@empresa.com / User@12345</small>
     <p-divider></p-divider>
 
-    <form [formGroup]="loginForm" class="p-fluid">
+    <form *ngIf="!showChangePassword" [formGroup]="loginForm" class="p-fluid">
       <p-stepper [(value)]="activeStep" class="stepper-container">
         <p-step-list>
           <p-step [value]="1"></p-step>
@@ -22,11 +23,10 @@
             <ng-template #content let-activateCallback="activateCallback">
               <div class="step-content">
                 <div class="field-group">
-                  <label class="field-label">Correo Electrónico</label>
-                  <input pInputText formControlName="email" type="email" placeholder="tu@correo.com" class="field-input">
-                  <small *ngIf="f['email'].hasError('onlySpaces') && f['email'].touched" class="p-error error-text">El campo no puede contener solo espacios.</small>
-                  <small *ngIf="f['email'].hasError('required') && f['email'].touched" class="p-error error-text">El email es obligatorio.</small>
-                  <small *ngIf="f['email'].hasError('email') && !f['email'].hasError('onlySpaces') && f['email'].touched" class="p-error error-text">Ingresa un email válido.</small>
+                  <label class="field-label">Usuario o Correo Electrónico</label>
+                  <input pInputText formControlName="identifier" type="text" placeholder="usuario o tu@correo.com" class="field-input">
+                  <small *ngIf="f['identifier'].hasError('onlySpaces') && f['identifier'].touched" class="p-error error-text">El campo no puede contener solo espacios.</small>
+                  <small *ngIf="f['identifier'].hasError('required') && f['identifier'].touched" class="p-error error-text">El usuario o email es obligatorio.</small>
                 </div>
 
                 <div class="button-group mt-4">
@@ -35,7 +35,7 @@
                     icon="pi pi-arrow-right"
                     iconPos="right"
                     (onClick)="activateCallback(2)"
-                    [disabled]="f['email'].invalid"
+                    [disabled]="f['identifier'].invalid"
                     class="btn-full">
                   </p-button>
                 </div>
@@ -55,7 +55,7 @@
                 </div>
 
                 <div class="forgot-section mt-3">
-                  <a href="#" class="forgot-link">
+                  <a href="#" class="forgot-link" (click)="openChangePassword($event)">
                     <i class="pi pi-question-circle mr-1"></i>¿Olvidaste tu contraseña?
                   </a>
                 </div>
@@ -84,6 +84,57 @@
 
         </p-step-panels>
       </p-stepper>
+    </form>
+
+    <form *ngIf="showChangePassword" [formGroup]="changePasswordForm" class="p-fluid">
+      <div class="step-content">
+        <h3 class="change-password-title">Cambiar contraseña</h3>
+
+        <div class="field-group">
+          <label class="field-label">Usuario o Correo Electrónico</label>
+          <input pInputText formControlName="email" type="text" placeholder="usuario o tu@correo.com" class="field-input">
+          <small *ngIf="cp['email'].hasError('required') && cp['email'].touched" class="p-error error-text">El usuario o email es obligatorio.</small>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Contraseña actual</label>
+          <p-password formControlName="currentPassword" [feedback]="false" placeholder="••••••••" toggleMask="true"></p-password>
+          <small *ngIf="cp['currentPassword'].hasError('required') && cp['currentPassword'].touched" class="p-error error-text">La contraseña actual es obligatoria.</small>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Nueva contraseña</label>
+          <p-password formControlName="newPassword" [feedback]="true" placeholder="Mínimo 8 caracteres" toggleMask="true"></p-password>
+          <small *ngIf="cp['newPassword'].hasError('required') && cp['newPassword'].touched" class="p-error error-text">La nueva contraseña es obligatoria.</small>
+          <small *ngIf="cp['newPassword'].hasError('minlength') && cp['newPassword'].touched" class="p-error error-text">Debe tener al menos 8 caracteres.</small>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Confirmar nueva contraseña</label>
+          <p-password formControlName="confirmPassword" [feedback]="false" placeholder="Repite la nueva contraseña" toggleMask="true"></p-password>
+          <small *ngIf="cp['confirmPassword'].hasError('required') && cp['confirmPassword'].touched" class="p-error error-text">La confirmación es obligatoria.</small>
+        </div>
+
+        <div class="button-group mt-5">
+          <p-button
+            label="Volver a Login"
+            severity="secondary"
+            icon="pi pi-arrow-left"
+            (onClick)="closeChangePassword()"
+            class="btn-secondary">
+          </p-button>
+
+          <p-button
+            label="Cambiar contraseña"
+            icon="pi pi-lock"
+            iconPos="right"
+            [loading]="changingPassword"
+            [disabled]="changePasswordForm.invalid || changingPassword"
+            (onClick)="changePasswordFromLogin()"
+            class="btn-full">
+          </p-button>
+        </div>
+      </div>
     </form>
   </div>
 </div>

@@ -1,7 +1,23 @@
-<div class="groups-container">
+﻿<div class="groups-container">
   <p-toast></p-toast>
 
-  <div class="groups-header">
+  <div class="groups-header mb-3" *ngIf="selectedGroup">
+    <div>
+      <h1>Grupo: {{ selectedGroup.name }}</h1>
+      <p>Esta es la vista principal del grupo. Aqui gestionas tickets en Kanban o Lista.</p>
+    </div>
+  </div>
+
+  <app-ticket *ngIf="selectedGroup"></app-ticket>
+
+  <div *ngIf="!selectedGroup" class="groups-header">
+    <div>
+      <h1>Gestion de Grupo</h1>
+      <p>Selecciona un grupo para abrir su vista principal de tickets.</p>
+    </div>
+  </div>
+
+  <div class="groups-header" *ngIf="canAccessGroupManagement()">
     <div>
       <h1>Gestión de Grupo</h1>
       <p>Administra configuración del espacio de trabajo y usuarios por correo.</p>
@@ -17,7 +33,7 @@
     ></button>
   </div>
 
-  <div class="groups-layout">
+  <div class="groups-layout" *ngIf="canAccessGroupManagement()">
     <p-card class="left-panel">
       <ng-template pTemplate="title">Espacios de trabajo</ng-template>
 
@@ -119,7 +135,17 @@
             <td>{{ user.name }}</td>
             <td>{{ user.email }}</td>
             <td>{{ user.role }}</td>
-            <td>
+            <td class="actions-cell">
+              <button
+                *ifHasPermission="'group:manage'"
+                pButton
+                type="button"
+                icon="pi pi-shield"
+                label="Permisos"
+                severity="info"
+                size="small"
+                (click)="openUserPermissions(group.id, user)"
+              ></button>
               <button
                 *ifHasPermission="'group:manage'"
                 pButton
@@ -133,10 +159,49 @@
               ></button>
             </td>
           </tr>
+          <tr *ngIf="loadUserGroupPermissions(group.id, user.id).length > 0" class="perms-preview-row">
+            <td colspan="4" class="perms-preview-cell">
+              <span class="perms-preview-label">Permisos en grupo:</span>
+              <span *ngFor="let p of loadUserGroupPermissions(group.id, user.id)" class="perm-badge">{{ p }}</span>
+            </td>
+          </tr>
         </ng-template>
       </p-table>
     </p-card>
   </div>
+
+  <p-card *ngIf="!canAccessGroupManagement()" class="mt-3">
+    <ng-template pTemplate="title">Gestión de Grupo</ng-template>
+    <p>No tienes permisos para ver la configuración del grupo.</p>
+  </p-card>
+
+  <!-- Diálogo: permisos por usuario por grupo -->
+  <p-dialog
+    [(visible)]="displayPermissionsDialog"
+    [header]="'Permisos de ' + (selectedUserForPermissions?.name ?? '') + ' en este grupo'"
+    [modal]="true"
+    [style]="{ width: '480px' }"
+  >
+    <p class="perms-dialog-hint">
+      Selecciona los permisos que tendrá <strong>{{ selectedUserForPermissions?.name }}</strong>
+      en el grupo <strong>{{ selectedGroup?.name }}</strong>.
+      Estos permisos aplican <em>solo en este grupo</em>.
+    </p>
+    <div class="perms-checkbox-list">
+      <div *ngFor="let perm of availableGroupPermissions" class="perm-row">
+        <p-checkbox
+          [(ngModel)]="userGroupPermissions"
+          [value]="perm.value"
+          [inputId]="perm.value"
+        ></p-checkbox>
+        <label [for]="perm.value">{{ perm.label }} <code>{{ perm.value }}</code></label>
+      </div>
+    </div>
+    <ng-template pTemplate="footer">
+      <button pButton type="button" label="Cancelar" icon="pi pi-times" severity="secondary" (click)="displayPermissionsDialog = false"></button>
+      <button pButton type="button" label="Guardar permisos" icon="pi pi-check" (click)="saveUserGroupPermissions()"></button>
+    </ng-template>
+  </p-dialog>
 
   <p-dialog
     [(visible)]="displayGroupDialog"

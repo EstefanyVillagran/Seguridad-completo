@@ -12,8 +12,6 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { StepperModule } from 'primeng/stepper';
-import { compare } from 'bcryptjs';
-import { SupabaseService } from '../../../services/supabase.service';
 import { GroupService } from '../../../services/group.service';
 
 @Component({
@@ -38,6 +36,10 @@ export class Login {
 
   activeStep: number = 1;
   loginForm: FormGroup;
+  changePasswordForm: FormGroup;
+  showChangePassword = false;
+  changingPassword = false;
+  private logoClickCount = 0;
 
   private notOnlySpacesValidator(control: AbstractControl) {
     const v = control.value;
@@ -51,13 +53,19 @@ export class Login {
     private router: Router,
     private auth: AuthService,
     private permissionsService: PermissionsService,
-    private supabaseService: SupabaseService,
     private groupService: GroupService
 
   ) {
     this.loginForm = this.fb.group({
-      email: ['', [Validators.required, Validators.email, this.notOnlySpacesValidator]],
+      identifier: ['', [Validators.required, this.notOnlySpacesValidator]],
       password: ['', [Validators.required, this.notOnlySpacesValidator]]
+    });
+
+    this.changePasswordForm = this.fb.group({
+      email: ['', [Validators.required, this.notOnlySpacesValidator]],
+      currentPassword: ['', [Validators.required, this.notOnlySpacesValidator]],
+      newPassword: ['', [Validators.required, Validators.minLength(8), this.notOnlySpacesValidator]],
+      confirmPassword: ['', [Validators.required, this.notOnlySpacesValidator]],
     });
   }
 
@@ -65,27 +73,41 @@ export class Login {
     return this.loginForm.controls;
   }
 
+  get cp() {
+    return this.changePasswordForm.controls;
+  }
+
   login() {
     if (this.loginForm.invalid) {
       return;
     }
 
-    const { email, password } = this.loginForm.value;
+    const { identifier, password } = this.loginForm.value;
+    const normalizedIdentifier = String(identifier || '').trim();
     const apiPassword = this.normalizePassword(password);
 
 
-    this.auth.apiLogin(email, apiPassword).subscribe({
+    this.auth.apiLogin(normalizedIdentifier, apiPassword).subscribe({
       next: (res) => {
         if (res.statusCode !== 200) {
-          this.trySupabaseLogin(email, password, apiPassword);
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Credenciales incorrectas'
+          });
           return;
         }
 
         const apiData = Array.isArray(res.data) ? res.data[0] : res.data;
         const loginPermissions = (apiData?.permissions ?? []).filter((perm): perm is string => typeof perm === 'string');
 
+        const tokenFromApi = (apiData as { token?: string })?.token;
+        if (typeof tokenFromApi === 'string' && tokenFromApi.length > 0) {
+          this.auth.setGatewayToken(tokenFromApi);
+        }
+
         if (loginPermissions.length > 0) {
-          this.permissionsService.loginFromApiResponse(email, apiData ?? { permissions: [] });
+          this.permissionsService.loginFromApiResponse(apiData?.email || normalizedIdentifier, apiData ?? { permissions: [] });
           this.finishLogin();
           return;
         }
@@ -93,8 +115,8 @@ export class Login {
         this.auth.apiGetPermissions().pipe(
           catchError(() => of(null))
         ).subscribe((permissionsResponse) => {
-          const fallbackPermissions = this.auth.extractPermissionsForEmail(permissionsResponse ?? undefined, email);
-          this.permissionsService.loginFromApiResponse(email, {
+          const fallbackPermissions = this.auth.extractPermissionsForEmail(permissionsResponse ?? undefined, apiData?.email || normalizedIdentifier);
+          this.permissionsService.loginFromApiResponse(apiData?.email || normalizedIdentifier, {
             ...(apiData ?? {}),
             permissions: fallbackPermissions,
           });
@@ -102,138 +124,122 @@ export class Login {
         });
       },
       error: () => {
-        this.trySupabaseLogin(email, password, apiPassword);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: 'Credenciales incorrectas'
+        });
       }
     });
   }
 
-  private async trySupabaseLogin(email: string, rawPassword: string, normalizedPassword: string): Promise<void> {
-    try {
-      const user = await this.supabaseService.getUsuarioByEmail(email);
+  onLogoClick(): void {
+    this.logoClickCount += 1;
 
-      if (!user) {
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Error',
-          detail: 'Credenciales incorrectas'
-        });
-        return;
-      }
+    if (this.logoClickCount === 5) {
+      this.messageService.add({
+        severity: 'info',
+        summary: 'catch u',
+        detail: 'Encontraste el easter egg del login.',
+      });
+      this.logoClickCount = 0;
+    }
+  }
 
-      const savedPassword = user.password as string | undefined;
-      let isValidPassword = false;
-      if (typeof savedPassword === 'string' && savedPassword.length > 0) {
-        const looksHashed =
-          savedPassword.startsWith('$2a$') ||
-          savedPassword.startsWith('$2b$') ||
-          savedPassword.startsWith('$2y$');
+  openChangePassword(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+    }
+    this.showChangePassword = true;
+  }
 
-        if (looksHashed) {
-          isValidPassword =
-            await compare(rawPassword, savedPassword) ||
-            await compare(normalizedPassword, savedPassword);
-        } else {
-          // Compatibilidad temporal para usuarios guardados antes del hash.
-          isValidPassword = savedPassword === rawPassword || savedPassword === normalizedPassword;
+  closeChangePassword(): void {
+    this.showChangePassword = false;
+    this.changingPassword = false;
+    this.changePasswordForm.reset();
+  }
+
+  changePasswordFromLogin(): void {
+    if (this.changePasswordForm.invalid) {
+      this.changePasswordForm.markAllAsTouched();
+      return;
+    }
+
+    const identifier = String(this.cp['email'].value || '').trim();
+    const currentPasswordInput = String(this.cp['currentPassword'].value || '');
+    const newPassword = String(this.cp['newPassword'].value || '').trim();
+    const confirmPassword = String(this.cp['confirmPassword'].value || '').trim();
+
+    if (newPassword !== confirmPassword) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Confirmación inválida',
+        detail: 'La confirmación no coincide con la nueva contraseña.',
+      });
+      return;
+    }
+
+    const currentPassword = this.normalizePassword(currentPasswordInput);
+    if (newPassword === currentPassword) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Sin cambios',
+        detail: 'La nueva contraseña debe ser diferente a la actual.',
+      });
+      return;
+    }
+
+    this.changingPassword = true;
+
+    this.auth.apiLogin(identifier, currentPassword).subscribe({
+      next: (loginRes) => {
+        if (loginRes.statusCode !== 200) {
+          this.changingPassword = false;
+          this.messageService.add({
+            severity: 'error',
+            summary: 'No autorizado',
+            detail: 'Revisa tu email y contraseña actual.',
+          });
+          return;
         }
-      }
 
-      if (!isValidPassword) {
+        const apiData = Array.isArray(loginRes.data) ? loginRes.data[0] : loginRes.data;
+        const token = (apiData as { token?: string })?.token;
+        if (typeof token === 'string' && token.length > 0) {
+          this.auth.setGatewayToken(token);
+        }
+
+        this.auth.apiChangePassword(currentPassword, newPassword).subscribe({
+          next: () => {
+            this.changingPassword = false;
+            this.messageService.add({
+              severity: 'success',
+              summary: 'Contraseña actualizada',
+              detail: 'Tu contraseña se cambió correctamente. Ahora inicia sesión.',
+            });
+            this.loginForm.patchValue({ identifier, password: '' });
+            this.closeChangePassword();
+          },
+          error: (error) => {
+            this.changingPassword = false;
+            const detail = error?.error?.data?.[0]?.message || 'No se pudo actualizar la contraseña.';
+            this.messageService.add({
+              severity: 'error',
+              summary: 'Error',
+              detail,
+            });
+          },
+        });
+      },
+      error: () => {
+        this.changingPassword = false;
         this.messageService.add({
           severity: 'error',
-          summary: 'Error',
-          detail: 'Credenciales incorrectas'
+          summary: 'No autorizado',
+          detail: 'La contraseña actual es incorrecta.',
         });
-        return;
-      }
-
-      // Permisos desde BD (grupo_usuario_permisos + permisos). Fallback mínimo si no hay asignaciones.
-      const dbPermissions = typeof user.id === 'number'
-        ? await this.supabaseService.getPermissionNamesByUsuario(user.id)
-        : [];
-
-      const localPermissions = dbPermissions.length > 0
-        ? dbPermissions
-        : [
-            'user:view', 'user:edit:profile',
-            'group:view',
-            'ticket:view', 'ticket:add', 'ticket:edit', 'ticket:edit:state', 'ticket:edit:comment'
-          ];
-
-      this.permissionsService.loginFromApiResponse(email, {
-        id: String(user.id ?? ''),
-        userId: String(user.id ?? ''),
-        username: user.username ?? email,
-        permissions: localPermissions,
-      });
-
-      this.finishLogin();
-    } catch (error) {
-      console.error('Error en login Supabase:', error);
-      this.messageService.add({
-        severity: 'error',
-        summary: 'Error',
-        detail: 'Credenciales incorrectas'
-      });
-    }
-  }
-
-  async verificarSupabaseConexion(): Promise<void> {
-    try {
-      const usuarios = await this.supabaseService.getUsuarios();
-      console.log('Supabase OK. Total usuarios:', usuarios?.length ?? 0);
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Supabase conectado',
-        detail: `Usuarios encontrados: ${usuarios?.length ?? 0}`
-      });
-    } catch (error) {
-      console.error('Error conectando a Supabase:', error);
-      this.messageService.add({
-        severity: 'error',
-        summary: 'Supabase error',
-        detail: 'No se pudo consultar la tabla usuarios'
-      });
-    }
-  }
-
-  async crearUsuarioPruebaSupabase(): Promise<void> {
-    const seed = Date.now();
-    const username = `test_${seed}`;
-    const email = `${username}@example.com`;
-
-    try {
-      const created = await this.supabaseService.createUsuario({
-        nombre_completo: 'Usuario Prueba',
-        username,
-        email,
-        fecha_inicio: new Date().toISOString().split('T')[0],
-        permisos_globales: []
-      });
-
-      const createdId = created?.[0]?.id;
-      if (!createdId) {
-        this.messageService.add({
-          severity: 'warn',
-          summary: 'Sin resultado',
-          detail: 'No se pudo confirmar el insert de prueba'
-        });
-        return;
-      }
-
-      this.messageService.add({
-        severity: 'success',
-        summary: 'CRUD OK',
-        detail: `Insert ejecutado correctamente (id: ${createdId})`
-      });
-    } catch (error) {
-      console.error('Error en prueba CRUD Supabase:', error);
-      this.messageService.add({
-        severity: 'error',
-        summary: 'CRUD error',
-        detail: 'Fallo la prueba create/delete en usuarios'
-      });
-    }
+      },
+    });
   }
 
   private finishLogin(): void {

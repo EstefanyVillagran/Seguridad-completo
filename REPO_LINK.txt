@@ -1,3 +1,21 @@
+ENTREGA ERPJir - REPOSITORIOS PUBLICOS
+
+Frontend Repository (PUBLICO):
 https://github.com/EstefanyVillagran/Seguridad-Practica3.git
 
-(Commit: Practica 3)
+Backend Repository (PUBLICO):
+PENDIENTE_AGREGAR_URL_BACKEND_PUBLICA
+
+Branch/Commit de entrega:
+PENDIENTE_AGREGAR_COMMIT_HASH
+
+Checklist tecnico de evidencia:
+- Frontend consume solo API Gateway (environment.apiGatewayUrl)
+- API Gateway usa reply-from y upstreams por .env
+- JWT y permisos validados en API Gateway
+- Rate limiting 429 activo en API Gateway
+- JSON Schema activo en endpoints de microservicios
+- Logs y metricas persistidas en BD (Supabase)
+- Microservicios bloquean acceso directo (solo header interno del Gateway)
+- Endpoint health de Gateway: GET /health
+- Smoke tests por Gateway: scripts/smoke-test.ps1

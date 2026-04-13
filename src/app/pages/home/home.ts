@@ -8,6 +8,7 @@ import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { ChartModule } from 'primeng/chart';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, distinctUntilChanged } from 'rxjs/operators';
@@ -27,6 +28,16 @@ interface Ticket {
   createdAt: Date;
 }
 
+interface GroupSummary {
+  groupId: number;
+  groupName: string;
+  total: number;
+  pending: number;
+  inProgress: number;
+  done: number;
+  blocked: number;
+}
+
 @Component({
   selector: 'app-home',
   standalone: true,
@@ -40,6 +51,7 @@ interface Ticket {
     TagModule,
     ToastModule,
     ToggleSwitchModule,
+    ChartModule,
     HasPermissionDirective,
     RouterLink,
   ],
@@ -69,6 +81,13 @@ export class Home implements OnInit, OnDestroy {
   doneCount = 0;
   blockedCount = 0;
   totalTickets = 0;
+  highPriorityCount = 0;
+  mediumPriorityCount = 0;
+  lowPriorityCount = 0;
+  groupSummaries: GroupSummary[] = [];
+  statusChartData: any;
+  priorityChartData: any;
+  chartOptions: any;
 
   constructor(
     private groupService: GroupService,
@@ -77,7 +96,9 @@ export class Home implements OnInit, OnDestroy {
     private ticketCreationService: TicketCreationService,
     private router: Router,
     private ticketDataService: TicketDataService,
-  ) {}
+  ) {
+    this.initializeCharts();
+  }
 
   ngOnInit(): void {
     this.permissionsService.getPermissions()
@@ -157,6 +178,15 @@ export class Home implements OnInit, OnDestroy {
     this.recalculateDashboardCounters();
   }
 
+  openTicketWorkspace(view: 'kanban' | 'list'): void {
+    if (!this.selectedGroup) {
+      return;
+    }
+
+    this.currentView = view;
+    this.router.navigate(['/groups'], { queryParams: { view } });
+  }
+
   createTicket(): void {
     this.ticketCreationService.triggerCreateDialog();
     this.router.navigate(['/tickets']);
@@ -174,6 +204,7 @@ export class Home implements OnInit, OnDestroy {
 
       await this.groupService.refreshGroups();
       this.groups = this.groupService.getGroupsForCurrentUser();
+      await this.loadGroupsSummary();
 
       if (!this.canViewTickets) {
         this.selectedGroup = null;
@@ -226,6 +257,9 @@ export class Home implements OnInit, OnDestroy {
     this.doneCount = 0;
     this.blockedCount = 0;
     this.totalTickets = 0;
+    this.highPriorityCount = 0;
+    this.mediumPriorityCount = 0;
+    this.lowPriorityCount = 0;
     this.quickFilter = 'none';
   }
 
@@ -251,7 +285,96 @@ export class Home implements OnInit, OnDestroy {
     this.inProgressCount = base.filter((t) => t.status === 'En Progreso').length;
     this.doneCount = base.filter((t) => t.status === 'Hecho').length;
     this.blockedCount = base.filter((t) => t.status === 'Bloqueado').length;
+    this.highPriorityCount = base.filter((t) => t.priority === 'Alta').length;
+    this.mediumPriorityCount = base.filter((t) => t.priority === 'Media').length;
+    this.lowPriorityCount = base.filter((t) => t.priority === 'Baja').length;
     this.totalTickets = base.length;
+    this.refreshCharts();
+  }
+
+  private initializeCharts(): void {
+    this.statusChartData = {
+      labels: ['Pendiente', 'En Progreso', 'Hecho', 'Bloqueado'],
+      datasets: [{
+        data: [0, 0, 0, 0],
+        backgroundColor: ['#3b82f6', '#f59e0b', '#22c55e', '#ef4444'],
+        borderWidth: 0,
+      }],
+    };
+
+    this.priorityChartData = {
+      labels: ['Alta', 'Media', 'Baja'],
+      datasets: [{
+        label: 'Tickets',
+        data: [0, 0, 0],
+        backgroundColor: ['#dc2626', '#f59e0b', '#16a34a'],
+        borderRadius: 8,
+      }],
+    };
+
+    this.chartOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: {
+            color: '#334155',
+            font: { size: 12, weight: '600' },
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#475569' },
+          grid: { color: '#e2e8f0' },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#475569', precision: 0 },
+          grid: { color: '#e2e8f0' },
+        },
+      },
+    };
+  }
+
+  private refreshCharts(): void {
+    this.statusChartData = {
+      ...this.statusChartData,
+      datasets: [{
+        ...this.statusChartData.datasets[0],
+        data: [this.pendingCount, this.inProgressCount, this.doneCount, this.blockedCount],
+      }],
+    };
+
+    this.priorityChartData = {
+      ...this.priorityChartData,
+      datasets: [{
+        ...this.priorityChartData.datasets[0],
+        data: [this.highPriorityCount, this.mediumPriorityCount, this.lowPriorityCount],
+      }],
+    };
+  }
+
+  private async loadGroupsSummary(): Promise<void> {
+    if (!this.groups.length) {
+      this.groupSummaries = [];
+      return;
+    }
+
+    const summaries = await Promise.all(this.groups.map(async (group) => {
+      const tickets = await this.ticketDataService.loadTickets([group.id]);
+      return {
+        groupId: group.id,
+        groupName: group.name,
+        total: tickets.length,
+        pending: tickets.filter((ticket) => ticket.status === 'Pendiente').length,
+        inProgress: tickets.filter((ticket) => ticket.status === 'En Progreso').length,
+        done: tickets.filter((ticket) => ticket.status === 'Hecho').length,
+        blocked: tickets.filter((ticket) => ticket.status === 'Bloqueado').length,
+      };
+    }));
+
+    this.groupSummaries = summaries.sort((a, b) => b.total - a.total);
   }
 
   private applyQuickFilter(ticket: Ticket): boolean {

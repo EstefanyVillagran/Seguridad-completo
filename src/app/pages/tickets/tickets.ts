@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { CardModule } from 'primeng/card';
@@ -11,14 +12,16 @@ import { MessageService, SelectItem } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { TableModule } from 'primeng/table';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { DragDropModule } from 'primeng/dragdrop';
 import { Subject } from 'rxjs';
 import { takeUntil, distinctUntilChanged } from 'rxjs/operators';
+import { ActivatedRoute } from '@angular/router';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
 import { PermissionsService } from '../../services/permissions-state.service';
 import { TicketCreationService } from '../../services/ticket-creation.service';
-import { GroupService } from '../../services/group.service';
-import { SupabaseService } from '../../services/supabase.service';
-import { TicketDataService, TicketView } from '../../services/ticket-data.service';
+import { Group, GroupService } from '../../services/group.service';
+import { TicketCommentView, TicketDataService, TicketHistoryEntryView, TicketView } from '../../services/ticket-data.service';
+import { UsersService } from '../../services/users.service';
 
 @Component({
   selector: 'app-ticket',
@@ -35,6 +38,7 @@ import { TicketDataService, TicketView } from '../../services/ticket-data.servic
     TableModule,
     ToastModule,
     ToggleSwitchModule,
+    DragDropModule,
     HasPermissionDirective,
   ],
   templateUrl: './tickets.html',
@@ -44,8 +48,10 @@ import { TicketDataService, TicketView } from '../../services/ticket-data.servic
 export class Ticket implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
   private currentPermissions: string[] = [];
+  private selectedGroup: Group | null = null;
   tickets: TicketView[] = [];
   draggingTicketId: number | null = null;
+  private draggedTicket: TicketView | null = null;
   private isDraggingInProgress = false;
   showDialog = false;
   selectedTicket: TicketView | null = null;
@@ -63,6 +69,7 @@ export class Ticket implements OnInit, OnDestroy {
   sortBy: 'id' | 'title' | 'status' | 'assignedTo' | 'priority' | 'dueDate' = 'dueDate';
   sortDirection: 'asc' | 'desc' = 'asc';
   quickFilter: 'none' | 'myTickets' | 'unassigned' | 'highPriority' = 'none';
+  dropHoverStatus: TicketView['status'] | null = null;
 
   readonly columns: Array<TicketView['status']> = ['Pendiente', 'En Progreso', 'Hecho', 'Bloqueado'];
   assigneeOptions: SelectItem[] = [{ label: 'Sin asignar', value: '' }];
@@ -102,10 +109,29 @@ export class Ticket implements OnInit, OnDestroy {
     private ticketCreationService: TicketCreationService,
     private ticketDataService: TicketDataService,
     private groupService: GroupService,
-    private supabaseService: SupabaseService,
+    private usersService: UsersService,
+    private route: ActivatedRoute,
   ) {}
 
   ngOnInit(): void {
+    const snapshotUser: any = this.permissionsService.getCurrentUserSnapshot?.();
+    const snapshotUserId = Number(snapshotUser?.userId);
+    if (!Number.isNaN(snapshotUserId) && snapshotUserId > 0) {
+      this.currentUserId = snapshotUserId;
+    }
+
+    this.route.queryParamMap
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((params) => {
+        const view = params.get('view');
+        if (view === 'kanban') {
+          this.currentView = 'kanban';
+        }
+        if (view === 'list' || view === 'table') {
+          this.currentView = 'table';
+        }
+      });
+
     this.permissionsService.getPermissions()
       .pipe(takeUntil(this.destroy$), distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)))
       .subscribe((perms) => { this.currentPermissions = perms; });
@@ -116,9 +142,14 @@ export class Ticket implements OnInit, OnDestroy {
         if (!user?.email) return;
         if (user.username) this.currentUsername = user.username;
         this.currentUserEmail = user.email;
-        const dbUser = await this.supabaseService.getUsuarioByEmail(user.email);
-        this.currentUserId = dbUser?.id ?? null;
-        await this.loadAssignableUsers();
+
+        const sessionUserId = Number((user as any).userId);
+        if (!Number.isNaN(sessionUserId) && sessionUserId > 0) {
+          this.currentUserId = sessionUserId;
+        }
+
+        const dbUser = await this.usersService.getUserByEmail(user.email);
+        this.currentUserId = Number(dbUser?.id ?? this.currentUserId ?? 0) || this.currentUserId;
         await this.reloadTickets();
       });
 
@@ -129,9 +160,11 @@ export class Ticket implements OnInit, OnDestroy {
       });
 
     this.groupService.selectedGroup$
-      .pipe(takeUntil(this.destroy$), distinctUntilChanged((a, b) => a?.id === b?.id))
-      .subscribe(async (group) => {
+      .pipe(takeUntil(this.destroy$), distinctUntilChanged((a: Group | null, b: Group | null) => a?.id === b?.id))
+      .subscribe(async (group: Group | null) => {
+        this.selectedGroup = group;
         this.currentGroupId = group?.id ?? null;
+        this.updateAssigneeOptions(group);
         await this.reloadTickets();
       });
   }
@@ -157,13 +190,14 @@ export class Ticket implements OnInit, OnDestroy {
 
     this.isDraggingInProgress = true;
     this.draggingTicketId = ticket.id;
+    this.draggedTicket = ticket;
   }
 
   onDragEnd(): void {
-    // Delay minimo para evitar que el click de final de drag abra el modal.
+    // Evita abrir modal por el click final del drag.
+    // No limpiamos draggingTicketId aqui porque onDrop puede ejecutarse despues.
     setTimeout(() => {
       this.isDraggingInProgress = false;
-      this.draggingTicketId = null;
     }, 120);
   }
 
@@ -171,49 +205,45 @@ export class Ticket implements OnInit, OnDestroy {
     if (this.isDraggingInProgress) {
       return;
     }
-    this.openEditTicket(ticket);
+    void this.openEditTicket(ticket);
   }
 
-  async onDrop(status: TicketView['status']): Promise<void> {
-    if (this.draggingTicketId === null) {
-      return;
-    }
+  async onDrop(status: TicketView['status'], _event?: any): Promise<void> {
+    this.dropHoverStatus = null;
 
-    const ticket = this.tickets.find((item) => item.id === this.draggingTicketId);
+    const ticket = this.draggedTicket
+      ? this.tickets.find((item) => item.id === this.draggedTicket?.id) ?? this.draggedTicket
+      : (this.draggingTicketId !== null
+        ? this.tickets.find((item) => item.id === this.draggingTicketId) ?? null
+        : null);
+
     if (!ticket) {
       this.draggingTicketId = null;
+      this.draggedTicket = null;
       return;
     }
 
     if (!this.canChangeStatus(ticket)) {
       this.draggingTicketId = null;
+      this.draggedTicket = null;
       this.messageService.add({
         severity: 'warn',
         summary: 'Sin permiso',
-        detail: 'Solo creador o asignado pueden cambiar estado.',
+        detail: 'Solo el usuario asignado con permiso tickets:move puede cambiar estado.',
       });
       return;
     }
 
     if (ticket.status === status) {
       this.draggingTicketId = null;
+      this.draggedTicket = null;
       return;
     }
 
     try {
-      await this.ticketDataService.updateTicket({
-        ticketId: ticket.id,
-        groupId: ticket.groupId,
-        title: ticket.title,
-        description: ticket.description,
-        authorId: ticket.createdById ?? this.currentUserId ?? 0,
-        assignedToId: ticket.assignedToId,
-        status,
-        priority: ticket.priority,
-        createdAt: ticket.createdAt,
-        dueDate: ticket.dueDate,
-      });
+      await this.ticketDataService.updateTicketStatus(ticket.id, status);
       this.draggingTicketId = null;
+      this.draggedTicket = null;
       await this.reloadTickets();
       this.messageService.add({
         severity: 'success',
@@ -221,11 +251,17 @@ export class Ticket implements OnInit, OnDestroy {
         detail: `Ticket #${ticket.id} movido a ${status}`,
       });
     } catch (error) {
+      this.draggingTicketId = null;
+      this.draggedTicket = null;
       console.error('Error actualizando estado del ticket:', error);
+      let detail = 'No se pudo actualizar el estado del ticket.';
+      if (error instanceof HttpErrorResponse) {
+        detail = String(error.error?.data?.[0]?.message || error.error?.message || error.message || detail);
+      }
       this.messageService.add({
         severity: 'error',
         summary: 'Error',
-        detail: 'No se pudo actualizar el estado del ticket.',
+        detail,
       });
     }
   }
@@ -234,10 +270,18 @@ export class Ticket implements OnInit, OnDestroy {
     event.preventDefault();
   }
 
-  onCardDrop(event: DragEvent, status: TicketView['status']): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.onDrop(status);
+  onCardDrop(event: Event, status: TicketView['status']): void {
+    this.onDrop(status, event);
+  }
+
+  onDropEnter(status: TicketView['status']): void {
+    this.dropHoverStatus = status;
+  }
+
+  onDropLeave(status: TicketView['status']): void {
+    if (this.dropHoverStatus === status) {
+      this.dropHoverStatus = null;
+    }
   }
 
   openCreateTicket(): void {
@@ -248,12 +292,21 @@ export class Ticket implements OnInit, OnDestroy {
     this.showDialog = true;
   }
 
-  openEditTicket(ticket: TicketView): void {
+  async openEditTicket(ticket: TicketView): Promise<void> {
     this.selectedTicket = ticket;
     this.newComment = '';
     this.originalTicketSnapshot = this.cloneTicket(ticket);
     this.formModel = this.cloneTicket(ticket);
     this.showDialog = true;
+
+    try {
+      const detailedTicket = await this.ticketDataService.loadTicketById(ticket.id);
+      this.selectedTicket = detailedTicket;
+      this.originalTicketSnapshot = this.cloneTicket(detailedTicket);
+      this.formModel = this.cloneTicket(detailedTicket);
+    } catch (error) {
+      console.error('Error cargando detalle del ticket:', error);
+    }
   }
 
   async addComment(): Promise<void> {
@@ -261,7 +314,7 @@ export class Ticket implements OnInit, OnDestroy {
       this.messageService.add({
         severity: 'warn',
         summary: 'Sin permiso',
-        detail: 'Solo creador o asignado pueden comentar.',
+        detail: 'Solo el creador o el asignado pueden comentar.',
       });
       return;
     }
@@ -271,12 +324,22 @@ export class Ticket implements OnInit, OnDestroy {
       return;
     }
 
-    if (!this.selectedTicket || !this.currentUserId) {
+    if (!this.selectedTicket) {
+      return;
+    }
+
+    const authorId = this.currentUserId ?? this.selectedTicket.assignedToId ?? this.selectedTicket.createdById ?? null;
+    if (!authorId) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Sesion incompleta',
+        detail: 'No se pudo identificar tu usuario para comentar.',
+      });
       return;
     }
 
     try {
-      await this.ticketDataService.addComment(this.selectedTicket.id, this.currentUserId, message);
+      await this.ticketDataService.addComment(this.selectedTicket.id, authorId, message);
       const refreshed = await this.ticketDataService.loadTicketById(this.selectedTicket.id);
       this.selectedTicket = refreshed;
       this.formModel = this.cloneTicket(refreshed);
@@ -284,10 +347,14 @@ export class Ticket implements OnInit, OnDestroy {
       this.newComment = '';
     } catch (error) {
       console.error('Error agregando comentario:', error);
+      let detail = 'No se pudo guardar el comentario.';
+      if (error instanceof HttpErrorResponse) {
+        detail = String(error.error?.data?.[0]?.message || error.error?.message || error.message || detail);
+      }
       this.messageService.add({
         severity: 'error',
         summary: 'Error',
-        detail: 'No se pudo guardar el comentario.',
+        detail,
       });
     }
   }
@@ -362,10 +429,16 @@ export class Ticket implements OnInit, OnDestroy {
       await this.reloadTickets();
     } catch (error) {
       console.error('Error guardando ticket:', error);
+      let detail = 'No se pudo guardar el ticket.';
+      if (error instanceof HttpErrorResponse) {
+        detail = String(error.error?.data?.[0]?.message || error.error?.message || error.message || detail);
+      } else if (error instanceof Error) {
+        detail = error.message;
+      }
       this.messageService.add({
         severity: 'error',
         summary: 'Error',
-        detail: error instanceof Error ? error.message : 'No se pudo guardar el ticket.',
+        detail,
       });
     }
   }
@@ -375,22 +448,38 @@ export class Ticket implements OnInit, OnDestroy {
       || this.currentPermissions.includes('ticket:edit');
   }
 
+  private hasMovePermission(): boolean {
+    return this.currentPermissions.includes('ticket:edit:state')
+      || this.currentPermissions.includes('tickets:move')
+      || this.currentPermissions.includes('ticket:move');
+  }
+
   canEditAllFields(): boolean {
     return !this.selectedTicket || this.hasTicketManage() || this.formModel.createdBy === this.currentUsername;
   }
 
   canChangeStatus(ticket: TicketView = this.formModel): boolean {
-    return this.hasTicketManage()
-      || ticket.createdBy === this.currentUsername
-      || ticket.assignedTo === this.currentUsername;
+    const isAssignee = this.isCurrentUserAssignee(ticket);
+    return this.hasMovePermission() && isAssignee;
   }
 
   canComment(): boolean {
-    return this.currentPermissions.includes('ticket:edit:comment') || this.canChangeStatus();
+    if (this.currentPermissions.includes('ticket:edit:comment')) {
+      return true;
+    }
+
+    if (!this.selectedTicket) {
+      return false;
+    }
+
+    return this.isCurrentUserCreator(this.selectedTicket) || this.isCurrentUserAssignee(this.selectedTicket);
   }
 
   canSaveChanges(): boolean {
-    return !this.selectedTicket || this.hasTicketManage() || this.canChangeStatus();
+    return !this.selectedTicket
+      || this.hasTicketManage()
+      || this.isCurrentUserCreator(this.formModel)
+      || this.isCurrentUserAssignee(this.formModel);
   }
 
   getPrioritySeverity(priority: TicketView['priority']): 'danger' | 'warn' | 'info' | 'secondary' {
@@ -470,7 +559,7 @@ export class Ticket implements OnInit, OnDestroy {
   private applyQuickFilter(ticket: TicketView): boolean {
     switch (this.quickFilter) {
       case 'myTickets':
-        return ticket.assignedTo === this.currentUsername;
+        return this.isCurrentUserAssignee(ticket);
       case 'unassigned':
         return !ticket.assignedTo || ticket.assignedTo.trim() === '';
       case 'highPriority':
@@ -479,6 +568,38 @@ export class Ticket implements OnInit, OnDestroy {
       default:
         return true;
     }
+  }
+
+  private isCurrentUserCreator(ticket: TicketView): boolean {
+    if (this.currentUserId && ticket.createdById) {
+      return Number(ticket.createdById) === Number(this.currentUserId);
+    }
+
+    const ticketCreatorEmail = String(ticket.createdByEmail || '').trim().toLowerCase();
+    const currentEmail = String(this.currentUserEmail || '').trim().toLowerCase();
+    if (ticketCreatorEmail && currentEmail) {
+      return ticketCreatorEmail === currentEmail;
+    }
+
+    const ticketCreator = String(ticket.createdBy || '').trim().toLowerCase();
+    const currentUser = String(this.currentUsername || '').trim().toLowerCase();
+    return !!ticketCreator && !!currentUser && ticketCreator === currentUser;
+  }
+
+  private isCurrentUserAssignee(ticket: TicketView): boolean {
+    if (this.currentUserId && ticket.assignedToId) {
+      return Number(ticket.assignedToId) === Number(this.currentUserId);
+    }
+
+    const ticketAssigneeEmail = String(ticket.assignedToEmail || '').trim().toLowerCase();
+    const currentEmail = String(this.currentUserEmail || '').trim().toLowerCase();
+    if (ticketAssigneeEmail && currentEmail) {
+      return ticketAssigneeEmail === currentEmail;
+    }
+
+    const ticketAssignee = String(ticket.assignedTo || '').trim().toLowerCase();
+    const currentUser = String(this.currentUsername || '').trim().toLowerCase();
+    return !!ticketAssignee && !!currentUser && ticketAssignee === currentUser;
   }
 
   private createEmptyTicket(): TicketView {
@@ -492,8 +613,10 @@ export class Ticket implements OnInit, OnDestroy {
       priority: 'Media',
       status: 'Pendiente',
       assignedTo: '',
+      assignedToEmail: '',
       assignedToId: null,
       createdBy: this.currentUsername,
+      createdByEmail: this.currentUserEmail,
       createdById: this.currentUserId,
       createdAt: today,
       dueDate: today,
@@ -505,8 +628,8 @@ export class Ticket implements OnInit, OnDestroy {
   private cloneTicket(ticket: TicketView): TicketView {
     return {
       ...ticket,
-      comments: ticket.comments.map((comment) => ({ ...comment })),
-      history: ticket.history.map((entry) => ({ ...entry })),
+      comments: ticket.comments.map((comment: TicketCommentView) => ({ ...comment })),
+      history: ticket.history.map((entry: TicketHistoryEntryView) => ({ ...entry })),
     };
   }
 
@@ -536,15 +659,23 @@ export class Ticket implements OnInit, OnDestroy {
   }
 
   private async reloadTickets(): Promise<void> {
-    const groupIds = this.currentGroupId ? [this.currentGroupId] : this.groupService.getGroupsForCurrentUser().map((group) => group.id);
+    const groupIds = this.currentGroupId ? [this.currentGroupId] : this.groupService.getGroupsForCurrentUser().map((group: Group) => group.id);
     this.tickets = await this.ticketDataService.loadTickets(groupIds.length > 0 ? groupIds : undefined);
   }
 
-  private async loadAssignableUsers(): Promise<void> {
-    const options = await this.ticketDataService.loadAssignableUsers(this.currentGroupId ?? undefined);
-    this.assigneeOptions = options.map((option) => ({
-      label: option.label,
-      value: option.value,
-    }));
+  private updateAssigneeOptions(group: Group | null): void {
+    const groupUsers = group?.users ?? [];
+    this.assigneeOptions = [
+      { label: 'Sin asignar', value: null },
+      ...groupUsers.map((user) => ({
+        label: user.name || user.email,
+        value: Number(user.id),
+      })),
+    ];
+
+    const hasSelectedAssignee = this.assigneeOptions.some((option) => option.value === this.formModel.assignedToId);
+    if (!hasSelectedAssignee) {
+      this.formModel.assignedToId = null;
+    }
   }
 }

@@ -12,8 +12,9 @@ import {
   GroupPermissionSummary,
   PermissionsService,
 } from '../../services/permissions-state.service';
-import { SupabaseService } from '../../services/supabase.service';
 import { TicketDataService } from '../../services/ticket-data.service';
+import { AuthService } from '../../services/auth.service';
+import { UsersService } from '../../services/users.service';
 
 interface UserProfile {
   nombreCompleto: string;
@@ -71,11 +72,17 @@ export class Profile implements OnInit {
   inProgressCount = 0;
   doneCount = 0;
 
+  currentPassword = '';
+  newPassword = '';
+  confirmPassword = '';
+  savingPassword = false;
+
   constructor(
     private messageService: MessageService,
     private permissionsService: PermissionsService,
-    private supabaseService: SupabaseService,
+    private usersService: UsersService,
     private ticketDataService: TicketDataService,
+    private authService: AuthService,
   ) {}
 
   ngOnInit() {
@@ -102,7 +109,7 @@ export class Profile implements OnInit {
       if (user?.email) {
         this.profileData.email = user.email;
         this.editData.email = user.email;
-        // Prioriza datos reales de Supabase para que coincidan con la BD.
+        // Prioriza datos reales del backend via gateway.
         await this.loadProfileFromDatabase(user.email);
         await this.loadAssignedTicketsFromDatabase();
       }
@@ -113,25 +120,25 @@ export class Profile implements OnInit {
 
   private async loadProfileFromDatabase(email: string): Promise<void> {
     try {
-      const dbUser = await this.supabaseService.getUsuarioByEmail(email);
+      const dbUser = await this.usersService.getUserByEmail(email);
       if (!dbUser) {
         return;
       }
 
       this.currentUserDbId = typeof dbUser.id === 'number' ? dbUser.id : null;
 
-      const fechaBD = this.normalizeDateToIso(dbUser.fecha_inicio);
+      const fechaBD = this.normalizeDateToIso(undefined);
       this.profileData = {
-        nombreCompleto: dbUser.nombre_completo ?? this.profileData.nombreCompleto,
+        nombreCompleto: dbUser.nombreCompleto ?? this.profileData.nombreCompleto,
         usuario: dbUser.username ?? this.profileData.usuario,
         email: dbUser.email ?? this.profileData.email,
-        telefono: dbUser.telefono ?? this.profileData.telefono,
+        telefono: this.profileData.telefono,
         fechaNacimiento: fechaBD ?? this.profileData.fechaNacimiento,
-        direccion: dbUser.direccion ?? this.profileData.direccion,
+        direccion: this.profileData.direccion,
       };
       this.editData = { ...this.profileData };
     } catch (error) {
-      console.error('No se pudo cargar perfil desde Supabase:', error);
+      console.error('No se pudo cargar perfil desde backend:', error);
     }
   }
 
@@ -233,17 +240,17 @@ export class Profile implements OnInit {
     this.profileData = { ...this.editData };
 
     const dbUserId = this.currentUserDbId
-      ?? (await this.supabaseService.getUsuarioByEmail(this.profileData.email))?.id
+      ?? (await this.usersService.getUserByEmail(this.profileData.email))?.id
       ?? null;
 
     if (typeof dbUserId === 'number') {
-      await this.supabaseService.updateUsuario(dbUserId, {
-        nombre_completo: this.profileData.nombreCompleto,
-        username: this.profileData.usuario,
+      await this.usersService.updateUser(dbUserId, {
+        nombreCompleto: this.profileData.nombreCompleto,
+        usuario: this.profileData.usuario,
         email: this.profileData.email.trim().toLowerCase(),
         telefono: this.profileData.telefono,
         direccion: this.profileData.direccion,
-        fecha_inicio: this.normalizeDateToIso(this.profileData.fechaNacimiento),
+        fechaInicio: this.normalizeDateToIso(this.profileData.fechaNacimiento) ?? undefined,
       });
       this.currentUserDbId = dbUserId;
     }
@@ -260,12 +267,78 @@ export class Profile implements OnInit {
     this.messageService.add({
       severity: 'success',
       summary: 'Éxito',
-      detail: 'Perfil actualizado correctamente en la app y en Supabase'
+      detail: 'Perfil actualizado correctamente'
     });
   }
 
   cancel() {
     this.editData = { ...this.profileData };
     this.isEditMode = false;
+  }
+
+  changePassword() {
+    const current = this.currentPassword.trim();
+    const next = this.newPassword.trim();
+    const confirm = this.confirmPassword.trim();
+
+    if (!current || !next || !confirm) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Campos incompletos',
+        detail: 'Completa contraseña actual, nueva contraseña y confirmación.',
+      });
+      return;
+    }
+
+    if (next.length < 8) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Contraseña inválida',
+        detail: 'La nueva contraseña debe tener al menos 8 caracteres.',
+      });
+      return;
+    }
+
+    if (next !== confirm) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Confirmación inválida',
+        detail: 'La confirmación no coincide con la nueva contraseña.',
+      });
+      return;
+    }
+
+    if (current === next) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Sin cambios',
+        detail: 'La nueva contraseña debe ser diferente a la actual.',
+      });
+      return;
+    }
+
+    this.savingPassword = true;
+    this.authService.apiChangePassword(current, next).subscribe({
+      next: () => {
+        this.currentPassword = '';
+        this.newPassword = '';
+        this.confirmPassword = '';
+        this.savingPassword = false;
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Contraseña actualizada',
+          detail: 'Tu contraseña se cambió correctamente.',
+        });
+      },
+      error: (error) => {
+        this.savingPassword = false;
+        const detail = error?.error?.data?.[0]?.message || 'No se pudo cambiar la contraseña.';
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail,
+        });
+      },
+    });
   }
 }

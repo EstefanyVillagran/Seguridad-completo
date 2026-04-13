@@ -1,14 +1,16 @@
+<p-toast position="top-right"></p-toast>
+
 <div class="register-wrapper">
   <div class="register-card">
     <div class="card-header">
       <i class="pi pi-user-plus header-icon"></i>
-      <h2>Crear Cuenta</h2>
+      <h1>Crear Cuenta</h1>
       <p class="header-subtitle">Completa tus datos para registrarte</p>
     </div>
     <p-divider></p-divider>
 
-    <form [formGroup]="registerForm">
-      <p-stepper [(value)]="activeStep" class="stepper-container">
+    <form [formGroup]="registerForm" novalidate>
+      <p-stepper [value]="activeStep" (valueChange)="onStepChange($event)" [linear]="true" class="stepper-container">
 
         <!-- ICONOS -->
         <p-step-list>
@@ -47,7 +49,16 @@
 
                 <div class="field-group">
                   <label class="field-label">Teléfono</label>
-                  <input pInputText formControlName="telefono" class="field-input" placeholder="3001234567" maxlength="10"/>
+                  <input
+                    pInputText
+                    formControlName="telefono"
+                    class="field-input"
+                    placeholder="3001234567"
+                    maxlength="10"
+                    inputmode="numeric"
+                    autocomplete="tel"
+                    (keydown)="onPhoneKeyDown($event)"
+                    (input)="onPhoneInput($event)"/>
                   <small *ngIf="f['telefono'].hasError('required') && f['telefono'].touched" class="p-error error-text">El teléfono es obligatorio.</small>
                   <small *ngIf="f['telefono'].hasError('pattern') && f['telefono'].touched" class="p-error error-text">El teléfono debe contener exactamente 10 dígitos numéricos.</small>
                 </div>
@@ -63,7 +74,7 @@
                     icon="pi pi-arrow-right"
                     iconPos="right"
                     [disabled]="f['nombreCompleto'].invalid || f['fechaNacimiento'].invalid || f['direccion'].invalid || f['telefono'].invalid || !esMayorDeEdad()"
-                    (onClick)="activateCallback(2)"
+                    (onClick)="goToStep2()"
                     class="btn-full">
                   </p-button>
                 </div>
@@ -99,7 +110,7 @@
 
                 <div class="field-group">
                   <label class="field-label">Contraseña</label>
-                  <p-password formControlName="password" toggleMask="true" class="field-input" placeholder="••••••••"></p-password>
+                  <p-password formControlName="password" [toggleMask]="true" [feedback]="false" [inputStyleClass]="'field-input'" placeholder="••••••••"></p-password>
                   <small *ngIf="f['password'].hasError('noSpaces') && f['password'].touched" class="p-error error-text">
                     No se permiten espacios en la contraseña.
                   </small>
@@ -110,7 +121,7 @@
 
                 <div class="field-group">
                   <label class="field-label">Confirmar Contraseña</label>
-                  <p-password formControlName="confirmPassword" toggleMask="true" class="field-input" placeholder="••••••••"></p-password>
+                  <p-password formControlName="confirmPassword" [toggleMask]="true" [feedback]="false" [inputStyleClass]="'field-input'" placeholder="••••••••"></p-password>
                   <small *ngIf="f['confirmPassword'].hasError('noSpaces') && f['confirmPassword'].touched" class="p-error error-text">
                     No se permiten espacios en la confirmación.
                   </small>
@@ -124,7 +135,7 @@
                     label="Atrás"
                     severity="secondary"
                     icon="pi pi-arrow-left"
-                    (onClick)="activateCallback(1)"
+                    (onClick)="goToStep(1)"
                     class="btn-secondary">
                   </p-button>
 
@@ -132,8 +143,9 @@
                     label="Registrar"
                     icon="pi pi-check"
                     iconPos="right"
-                    [disabled]="registerForm.invalid || registerForm.hasError('notMatching') || !esMayorDeEdad()"
-                    (onClick)="registrar(); activateCallback(3)"
+                    [disabled]="isSubmitting || registerForm.invalid || registerForm.hasError('notMatching') || !esMayorDeEdad()"
+                    [loading]="isSubmitting"
+                    (onClick)="registrar()"
                     class="btn-full">
                   </p-button>
                 </div>
@@ -156,7 +168,7 @@
                     label="Atrás"
                     severity="secondary"
                     icon="pi pi-arrow-left"
-                    (onClick)="activateCallback(2)"
+                    (onClick)="goToStep(2)"
                     class="btn-secondary">
                   </p-button>
                 </div>

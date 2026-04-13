@@ -340,7 +340,18 @@ export class PermissionsService {
   }
 
   hasPermission(permission: string): boolean {
-    return this.permissions$.value.includes(permission);
+    const normalized = this.normalizePermission(permission);
+    if (!normalized) {
+      return false;
+    }
+
+    const current = this.permissions$.value;
+    return current.includes(permission) || current.includes(normalized);
+  }
+
+  refreshPermissionsForGroup(_groupId: string): void {
+    // Mantiene contrato solicitado por la especificacion y reutiliza estado actual.
+    this.syncCurrentUserFromState();
   }
 
   hasAnyPermission(permissions: string[]): boolean {
@@ -562,6 +573,23 @@ export class PermissionsService {
 
   private normalizePermission(permission: string): string | null {
     const aliases: Record<string, string> = {
+      'groups:view': 'group:view',
+      'groups:add': 'group:add',
+      'groups:edit': 'group:edit',
+      'groups:delete': 'group:delete',
+      'groups:manage': 'group:manage',
+      'users:view': 'user:view',
+      'users:add': 'user:add',
+      'users:edit': 'user:edit',
+      'users:delete': 'user:delete',
+      'users:manage': 'user:manage',
+      'users:edit:profile': 'user:edit:profile',
+      'tickets:view': 'ticket:view',
+      'tickets:add': 'ticket:add',
+      'tickets:edit': 'ticket:edit',
+      'tickets:delete': 'ticket:delete',
+      'tickets:move': 'ticket:edit:state',
+      'tickets:comment': 'ticket:edit:comment',
       'group:remove': 'group:delete',
       'group:create': 'group:add',
       'ticket:create': 'ticket:add',

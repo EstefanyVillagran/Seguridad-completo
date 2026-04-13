@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject, Observable, firstValueFrom } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
 import { PermissionsService } from './permissions-state.service';
-import { SupabaseService } from './supabase.service';
+import { environment } from '../../environments/environment';
 
 export interface GroupUser {
   id: number;
@@ -20,6 +21,8 @@ export interface Group {
   users: GroupUser[];
 }
 
+const API_URL = environment.apiGatewayUrl;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -34,11 +37,11 @@ export class GroupService {
 
   constructor(
     private permissionsService: PermissionsService,
-    private supabaseService: SupabaseService,
+    private http: HttpClient,
   ) {
     this.groupsSubject.next(this.loadCachedGroups());
     this.refreshGroups().catch((error) => {
-      console.error('Error cargando grupos desde Supabase:', error);
+      console.error('Error cargando grupos desde gateway:', error);
     });
 
     this.permissionsService.getCurrentUser().subscribe((user) => {
@@ -81,64 +84,36 @@ export class GroupService {
     this.ensureSelectedGroupForCurrentUser();
   }
 
-  async refreshGroups(): Promise<Group[]> {
-    const [groups, memberships, users] = await Promise.all([
-      this.supabaseService.getGrupos(),
-      this.supabaseService.getGrupoMiembros(),
-      this.supabaseService.getUsuarios(),
-    ]);
+  private mapApiGroups(items: any[]): Group[] {
+    const palette = ['#2563eb', '#16a34a', '#dc2626', '#ea580c', '#7c3aed'];
+    const models = ['GPT-5.4', 'Claude 3.5', 'Gemini 2.0', 'GPT-4o'];
 
-    const usersById = new Map<number, any>((users ?? []).map((user: any) => [user.id, user]));
-    const membershipsByGroup = new Map<number, any[]>();
+    return (items || []).map((item: any, index: number) => {
+      const users: GroupUser[] = Array.isArray(item?.users)
+        ? item.users.map((user: any) => ({
+            id: Number(user.id || 0),
+            name: String(user.name || user.email || 'usuario'),
+            email: String(user.email || '').toLowerCase(),
+            role: user.role === 'Owner' ? 'Owner' : 'Member',
+          }))
+        : [];
 
-    for (const membership of memberships ?? []) {
-      const groupId = membership.grupo_id as number;
-      const items = membershipsByGroup.get(groupId) ?? [];
-      items.push(membership);
-      membershipsByGroup.set(groupId, items);
-    }
-
-    const mappedGroups = (groups ?? []).map((group: any, index: number) => {
-      const creator = usersById.get(group.creador_id);
-      const members = (membershipsByGroup.get(group.id) ?? [])
-        .map((membership: any) => {
-          const member = usersById.get(membership.usuario_id);
-          if (!member) {
-            return null;
-          }
-
-          return {
-            id: member.id,
-            name: member.username ?? member.nombre_completo ?? `usuario_${member.id}`,
-            email: member.email ?? '',
-            role: member.id === group.creador_id ? 'Owner' as const : 'Member' as const,
-          };
-        })
-        .filter((member): member is GroupUser => Boolean(member));
-
-      if (creator && !members.some((member) => member.id === creator.id)) {
-        members.unshift({
-          id: creator.id,
-          name: creator.username ?? creator.nombre_completo ?? `usuario_${creator.id}`,
-          email: creator.email ?? '',
-          role: 'Owner',
-        });
-      }
-
-      const palette = ['#2563eb', '#16a34a', '#dc2626', '#ea580c', '#7c3aed'];
-      const models = ['GPT-5.4', 'Claude 3.5', 'Gemini 2.0', 'GPT-4o'];
-
+      const owner = users.find((user) => user.role === 'Owner');
       return {
-        id: group.id,
-        name: group.nombre,
-        description: group.descripcion ?? '',
+        id: Number(item.id),
+        name: String(item.name || `Grupo ${item.id}`),
+        description: String(item.description || ''),
         llmModel: models[index % models.length],
         color: palette[index % palette.length],
-        createdBy: creator?.username ?? creator?.nombre_completo ?? 'admin',
-        users: members,
-      } satisfies Group;
+        createdBy: owner?.name || String(item.ownerEmail || 'admin'),
+        users,
+      };
     });
+  }
 
+  async refreshGroups(): Promise<Group[]> {
+    const response = await firstValueFrom(this.http.get<any>(`${API_URL}/groups-ms/groups`));
+    const mappedGroups = this.mapApiGroups(Array.isArray(response?.data) ? response.data : []);
     this.persistGroups(mappedGroups);
     return mappedGroups;
   }
@@ -219,25 +194,15 @@ export class GroupService {
   }
 
   async createGroup(group: Omit<Group, 'id'>): Promise<Group> {
-    const creator = await this.supabaseService.getUsuarioByEmail(this.currentUserEmail);
-    if (!creator?.id) {
-      throw new Error('No se encontró el usuario creador en la base de datos.');
-    }
+    const response = await firstValueFrom(this.http.post<any>(`${API_URL}/groups-ms/groups`, {
+      name: group.name.trim(),
+      description: group.description?.trim() ?? '',
+      ownerEmail: this.currentUserEmail,
+    }));
 
-    const created = await this.supabaseService.createGrupo({
-      nombre: group.name.trim(),
-      descripcion: group.description?.trim() ?? null,
-      creador_id: creator.id,
-    });
-
-    const createdGroupId = created?.[0]?.id;
-    if (!createdGroupId) {
-      throw new Error('No se pudo crear el grupo en Supabase.');
-    }
-
-    await this.supabaseService.addMiembroToGrupo(createdGroupId, creator.id);
-    const refreshed = await this.refreshGroups();
-    const newGroup = refreshed.find((item) => item.id === createdGroupId);
+    await this.refreshGroups();
+    const createdId = Number(response?.data?.[0]?.id || 0);
+    const newGroup = this.getAllGroups().find((item) => item.id === createdId);
     if (!newGroup) {
       throw new Error('No se pudo recargar el grupo creado.');
     }
@@ -245,36 +210,29 @@ export class GroupService {
   }
 
   async updateGroup(updatedGroup: Group): Promise<void> {
-    await this.supabaseService.updateGrupo(updatedGroup.id, {
-      nombre: updatedGroup.name.trim(),
-      descripcion: updatedGroup.description?.trim() ?? null,
-    });
+    await firstValueFrom(this.http.patch<any>(`${API_URL}/groups-ms/groups/${updatedGroup.id}`, {
+      name: updatedGroup.name.trim(),
+      description: updatedGroup.description?.trim() ?? '',
+    }));
 
     await this.refreshGroups();
   }
 
   async deleteGroup(groupId: number): Promise<void> {
-    await this.supabaseService.deleteGrupo(groupId);
+    await firstValueFrom(this.http.delete<any>(`${API_URL}/groups-ms/groups/${groupId}`));
     await this.refreshGroups();
   }
 
   async addUserToGroupByEmail(groupId: number, email: string): Promise<void> {
-    const user = await this.supabaseService.getUsuarioByEmail(email);
-    if (!user?.id) {
-      throw new Error('No existe un usuario registrado con ese correo.');
-    }
+    await firstValueFrom(this.http.post<any>(`${API_URL}/groups-ms/groups/${groupId}/users`, {
+      email: email.trim().toLowerCase(),
+    }));
 
-    const existingMembers = this.getAllGroups().find((group) => group.id === groupId)?.users ?? [];
-    if (existingMembers.some((member) => member.id === user.id || member.email.toLowerCase() === email.toLowerCase())) {
-      throw new Error('Ese usuario ya pertenece al grupo.');
-    }
-
-    await this.supabaseService.addMiembroToGrupo(groupId, user.id);
     await this.refreshGroups();
   }
 
   async removeUserFromGroup(groupId: number, userId: number): Promise<void> {
-    await this.supabaseService.removeMiembroFromGrupo(groupId, userId);
+    await firstValueFrom(this.http.delete<any>(`${API_URL}/groups-ms/groups/${groupId}/users/${userId}`));
     await this.refreshGroups();
   }
 }

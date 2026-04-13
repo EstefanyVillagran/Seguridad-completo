@@ -1,0 +1,77 @@
+version: '3.9'
+
+services:
+  users-service:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci ; node backend/users-service/server.js"
+    volumes:
+      - ../:/app
+    env_file:
+      - .env
+    environment:
+      USERS_HOST: 0.0.0.0
+      USERS_PORT: 3001
+    expose:
+      - "3001"
+    networks:
+      - internal
+
+  tickets-service:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci ; node backend/tickets-service/server.js"
+    volumes:
+      - ../:/app
+    env_file:
+      - .env
+    environment:
+      TICKETS_HOST: 0.0.0.0
+      TICKETS_PORT: 3002
+    expose:
+      - "3002"
+    networks:
+      - internal
+
+  groups-service:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci ; node backend/groups-service/server.js"
+    volumes:
+      - ../:/app
+    env_file:
+      - .env
+    environment:
+      GROUPS_HOST: 0.0.0.0
+      GROUPS_PORT: 3003
+    expose:
+      - "3003"
+    networks:
+      - internal
+
+  gateway:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci ; node backend/gateway/server.js"
+    volumes:
+      - ../:/app
+    env_file:
+      - .env
+    environment:
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: 3000
+      USERS_UPSTREAM: http://users-service:3001
+      TICKETS_UPSTREAM: http://tickets-service:3002
+      GROUPS_UPSTREAM: http://groups-service:3003
+    depends_on:
+      - users-service
+      - tickets-service
+      - groups-service
+    ports:
+      - "3000:3000"
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge

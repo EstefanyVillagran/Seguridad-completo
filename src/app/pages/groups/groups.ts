@@ -11,11 +11,14 @@ import { MessageService } from 'primeng/api';
 import { HasPermissionDirective } from '../../directives/has-permission.directive';
 import { Group, GroupService } from '../../services/group.service';
 import { PermissionsService } from '../../services/permissions-state.service';
+import { CheckboxModule } from 'primeng/checkbox';
+import { GroupUser } from '../../services/group.service';
+import { Ticket } from '../tickets/tickets';
 
 @Component({
   selector: 'app-groups',
   standalone: true,
-  imports: [CommonModule, FormsModule, TableModule, ButtonModule, InputTextModule, DialogModule, ToastModule, CardModule, HasPermissionDirective],
+  imports: [CommonModule, FormsModule, TableModule, ButtonModule, InputTextModule, DialogModule, ToastModule, CardModule, HasPermissionDirective, CheckboxModule, Ticket],
   templateUrl: './groups.html',
   styleUrls: ['./groups.css'],
   providers: [MessageService],
@@ -31,6 +34,23 @@ export class Groups implements OnInit {
 
   groupNameEdit = '';
   userEmailToAdd = '';
+
+  // Permisos por usuario por grupo
+  displayPermissionsDialog = false;
+  selectedUserForPermissions: GroupUser | null = null;
+  userGroupPermissions: string[] = [];
+
+  readonly availableGroupPermissions: Array<{ label: string; value: string }> = [
+    { label: 'Ver tickets', value: 'ticket:view' },
+    { label: 'Agregar tickets', value: 'ticket:add' },
+    { label: 'Editar tickets', value: 'ticket:edit' },
+    { label: 'Eliminar tickets', value: 'ticket:delete' },
+    { label: 'Mover estado (tickets:move)', value: 'ticket:edit:state' },
+    { label: 'Comentar tickets', value: 'ticket:edit:comment' },
+    { label: 'Gestionar tickets', value: 'ticket:manage' },
+  ];
+
+  private readonly groupUserPermsKey = 'groupUserPerms';
 
   formData: Group = {
     id: 0,
@@ -57,8 +77,6 @@ export class Groups implements OnInit {
       if (user?.email) {
         this.currentUserEmail = user.email;
       }
-
-      void this.loadGroups();
     });
 
     this.permissionsService.getPermissions().subscribe((permissions) => {
@@ -70,11 +88,10 @@ export class Groups implements OnInit {
       this.groupNameEdit = group?.name ?? '';
     });
 
-    void this.loadGroups();
+    void this.loadGroups(true);
   }
 
-  async loadGroups(): Promise<void> {
-    await this.groupService.refreshGroups();
+  private syncGroupsFromState(): void {
     this.groups = this.groupService.getGroupsForCurrentUser();
 
     if (!this.selectedGroup && this.groups.length) {
@@ -87,6 +104,14 @@ export class Groups implements OnInit {
       this.selectedGroup = refreshedSelected;
       this.groupNameEdit = refreshedSelected?.name ?? '';
     }
+  }
+
+  async loadGroups(forceRefresh = false): Promise<void> {
+    if (forceRefresh) {
+      await this.groupService.refreshGroups();
+    }
+
+    this.syncGroupsFromState();
   }
 
   selectGroup(group: Group): void {
@@ -130,7 +155,7 @@ export class Groups implements OnInit {
   async deleteGroup(group: Group): Promise<void> {
     try {
       await this.groupService.deleteGroup(group.id);
-      await this.loadGroups();
+      await this.loadGroups(false);
       this.messageService.add({
         severity: 'success',
         summary: 'Éxito',
@@ -162,7 +187,7 @@ export class Groups implements OnInit {
           ...this.formData,
           users: this.formData.users.map((user) => ({ ...user })),
         });
-        await this.loadGroups();
+        await this.loadGroups(false);
         this.selectGroup(createdGroup);
         this.messageService.add({
           severity: 'success',
@@ -183,7 +208,7 @@ export class Groups implements OnInit {
           ...this.formData,
           users: this.formData.users.map((user) => ({ ...user })),
         });
-        await this.loadGroups();
+        await this.loadGroups(false);
         this.messageService.add({
           severity: 'success',
           summary: 'Éxito',
@@ -230,7 +255,7 @@ export class Groups implements OnInit {
         ...this.selectedGroup,
         name,
       });
-      await this.loadGroups();
+      await this.loadGroups(false);
       this.messageService.add({
         severity: 'success',
         summary: 'Configuración guardada',
@@ -265,7 +290,7 @@ export class Groups implements OnInit {
 
     try {
       await this.groupService.addUserToGroupByEmail(this.selectedGroup.id, email);
-      await this.loadGroups();
+      await this.loadGroups(false);
       this.userEmailToAdd = '';
 
       this.messageService.add({
@@ -303,7 +328,7 @@ export class Groups implements OnInit {
 
     try {
       await this.groupService.removeUserFromGroup(this.selectedGroup.id, userId);
-      await this.loadGroups();
+      await this.loadGroups(false);
       this.messageService.add({
         severity: 'success',
         summary: 'Usuario eliminado',
@@ -326,5 +351,67 @@ export class Groups implements OnInit {
   canEditGroup(group: Group): boolean {
     return this.currentPermissions.includes('group:edit')
       || this.currentPermissions.includes(`group:edit:${group.id}`);
+  }
+
+  canAccessGroupManagement(): boolean {
+    if (this.currentPermissions.includes('group:manage')
+      || this.currentPermissions.includes('group:add')
+      || this.currentPermissions.includes('group:edit')
+      || this.currentPermissions.includes('group:delete')) {
+      return true;
+    }
+
+    if (this.selectedGroup) {
+      return this.currentPermissions.includes(`group:edit:${this.selectedGroup.id}`);
+    }
+
+    return false;
+  }
+
+  // --- Permisos por usuario por grupo ---
+
+  openUserPermissions(groupId: number, user: GroupUser): void {
+    this.selectedUserForPermissions = user;
+    this.userGroupPermissions = this.loadUserGroupPermissions(groupId, user.id);
+    this.displayPermissionsDialog = true;
+  }
+
+  saveUserGroupPermissions(): void {
+    if (!this.selectedGroup || !this.selectedUserForPermissions) {
+      return;
+    }
+
+    this.persistUserGroupPermissions(
+      this.selectedGroup.id,
+      this.selectedUserForPermissions.id,
+      [...this.userGroupPermissions],
+    );
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Permisos guardados',
+      detail: `Permisos de ${this.selectedUserForPermissions.name} actualizados en este grupo.`,
+    });
+    this.displayPermissionsDialog = false;
+  }
+
+  loadUserGroupPermissions(groupId: number, userId: number): string[] {
+    try {
+      const raw = localStorage.getItem(this.groupUserPermsKey);
+      const map: Record<string, string[]> = raw ? JSON.parse(raw) : {};
+      return map[`${groupId}:${userId}`] ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  private persistUserGroupPermissions(groupId: number, userId: number, permissions: string[]): void {
+    try {
+      const raw = localStorage.getItem(this.groupUserPermsKey);
+      const map: Record<string, string[]> = raw ? JSON.parse(raw) : {};
+      map[`${groupId}:${userId}`] = permissions;
+      localStorage.setItem(this.groupUserPermsKey, JSON.stringify(map));
+    } catch {
+      // silently ignore storage errors
+    }
   }
 }

@@ -1,0 +1,38 @@
+ENTREGA DE REPOSITORIOS PUBLICOS - PROYECTO ERP
+Fecha: 2026-04-13
+
+1) REPOSITORIO PUBLICO (FRONTEND Y BACKEND)
+Frontend (PUBLICO):
+https://github.com/EstefanyVillagran/Seguridad-completo.git
+
+Backend (PUBLICO):
+https://github.com/EstefanyVillagran/Seguridad-completo.git
+
+Nota:
+- El proyecto esta en un monorepo publico.
+- Frontend y backend se encuentran en el mismo repositorio.
+
+2) LINKS DE POSTMAN
+Coleccion Postman (JSON):
+https://github.com/EstefanyVillagran/Seguridad-completo/blob/main/backend/postman/fastify-microservices.postman_collection.json
+
+Guia Postman paso a paso:
+https://github.com/EstefanyVillagran/Seguridad-completo/blob/main/POSTMAN_GUIA_PASO_A_PASO.md
+
+Base URL para requests en Postman:
+http://localhost:3000
+
+Endpoints principales para Postman:
+- POST http://localhost:3000/users-ms/auth/login
+- POST http://localhost:3000/users-ms/auth/register
+- GET http://localhost:3000/users-ms/permissions
+- GET http://localhost:3000/groups-ms/groups
+- POST http://localhost:3000/groups-ms/groups
+- GET http://localhost:3000/tickets-ms/tickets
+- POST http://localhost:3000/tickets-ms/tickets
+- PATCH http://localhost:3000/tickets-ms/tickets/:id/status
+
+3) API GATEWAY - HEALTH CHECK
+Metodo: GET
+Endpoint: /health
+URL: http://localhost:3000/health

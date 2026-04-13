@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
-import { SupabaseService } from './supabase.service';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 export interface TicketCommentView {
   id: number;
@@ -24,8 +26,10 @@ export interface TicketView {
   priority: 'Urgente' | 'Alta' | 'Media' | 'Baja';
   status: 'Pendiente' | 'En Progreso' | 'Hecho' | 'Bloqueado';
   assignedTo: string;
+  assignedToEmail: string;
   assignedToId: number | null;
   createdBy: string;
+  createdByEmail: string;
   createdById: number | null;
   createdAt: string;
   dueDate: string;
@@ -46,60 +50,135 @@ export interface TicketSaveInput {
   dueDate: string;
 }
 
+const API_URL = environment.apiGatewayUrl;
+
 @Injectable({
   providedIn: 'root',
 })
 export class TicketDataService {
-  constructor(private supabaseService: SupabaseService) {}
+  private usersCache: any[] | null = null;
+  private usersCacheAt = 0;
+  private groupsCache: any[] | null = null;
+  private groupsCacheAt = 0;
+  private readonly cacheTtlMs = 30000;
+
+  constructor(private http: HttpClient) {}
+
+  private isCacheFresh(cachedAt: number): boolean {
+    return (Date.now() - cachedAt) < this.cacheTtlMs;
+  }
+
+  private async getUsers(forceRefresh = false): Promise<any[]> {
+    if (!forceRefresh && this.usersCache && this.isCacheFresh(this.usersCacheAt)) {
+      return this.usersCache ?? [];
+    }
+
+    const usersResponse = await firstValueFrom(this.http.get<any>(`${API_URL}/users-ms/users`));
+    this.usersCache = Array.isArray(usersResponse?.data) ? usersResponse.data : [];
+    this.usersCacheAt = Date.now();
+    return this.usersCache ?? [];
+  }
+
+  private async getGroups(forceRefresh = false): Promise<any[]> {
+    if (!forceRefresh && this.groupsCache && this.isCacheFresh(this.groupsCacheAt)) {
+      return this.groupsCache ?? [];
+    }
+
+    const groupsResponse = await firstValueFrom(this.http.get<any>(`${API_URL}/groups-ms/groups`));
+    this.groupsCache = Array.isArray(groupsResponse?.data) ? groupsResponse.data : [];
+    this.groupsCacheAt = Date.now();
+    return this.groupsCache ?? [];
+  }
 
   async loadTickets(groupIds?: number[]): Promise<TicketView[]> {
-    const [tickets, groups, users, estados, prioridades] = await Promise.all([
-      this.supabaseService.getTickets(),
-      this.supabaseService.getGrupos(),
-      this.supabaseService.getUsuarios(),
-      this.supabaseService.getEstados(),
-      this.supabaseService.getPrioridades(),
+    const [ticketsResponse, groups, users] = await Promise.all([
+      firstValueFrom(this.http.get<any>(`${API_URL}/tickets-ms/tickets`)),
+      this.getGroups(),
+      this.getUsers(),
     ]);
 
-    const rawTickets = Array.isArray(groupIds) && groupIds.length > 0
-      ? (tickets ?? []).filter((ticket: any) => groupIds.includes(ticket.grupo_id))
-      : (tickets ?? []);
+    const tickets = Array.isArray(ticketsResponse?.data) ? ticketsResponse.data : [];
 
-    const commentsByTicket = new Map<number, TicketCommentView[]>();
-    await Promise.all(rawTickets.map(async (ticket: any) => {
-      const comments = await this.supabaseService.getComentariosByTicket(ticket.id);
-      commentsByTicket.set(ticket.id, this.mapComments(comments ?? [], users ?? []));
-    }));
+    const usersByEmail = new Map<string, any>(users.map((user: any) => [String(user.email || '').toLowerCase(), user]));
+    const groupsById = new Map<number, any>(groups.map((group: any) => [Number(group.id), group]));
 
-    const groupsById = new Map<number, any>((groups ?? []).map((group: any) => [group.id, group]));
-    const usersById = new Map<number, any>((users ?? []).map((user: any) => [user.id, user]));
-    const statesById = new Map<number, any>((estados ?? []).map((state: any) => [state.id, state]));
-    const prioritiesById = new Map<number, any>((prioridades ?? []).map((priority: any) => [priority.id, priority]));
+    const filtered = Array.isArray(groupIds) && groupIds.length > 0
+      ? tickets.filter((ticket: any) => groupIds.includes(Number(ticket.groupId)))
+      : tickets;
 
-    return rawTickets
-      .map((ticket: any) => this.mapTicket(ticket, groupsById, usersById, statesById, prioritiesById, commentsByTicket.get(ticket.id) ?? []))
-      .sort((left, right) => right.id - left.id);
+    return filtered
+      .map((ticket: any) => {
+        const author = usersByEmail.get(String(ticket.authorEmail || '').toLowerCase());
+        const assignee = usersByEmail.get(String(ticket.assignedEmail || '').toLowerCase());
+        const group = groupsById.get(Number(ticket.groupId));
+
+        return {
+          id: Number(ticket.id),
+          groupId: Number(ticket.groupId),
+          groupName: String(group?.name || `Grupo ${ticket.groupId}`),
+          title: String(ticket.title || ''),
+          description: String(ticket.description || ''),
+          priority: this.mapPriorityFromDb(ticket.priority),
+          status: this.mapStatusFromDb(ticket.status),
+          assignedTo: String(assignee?.username || assignee?.name || ticket.assignedEmail || ''),
+          assignedToEmail: String(ticket.assignedEmail || assignee?.email || '').toLowerCase(),
+          assignedToId: assignee?.id ? Number(assignee.id) : null,
+          createdBy: String(author?.username || author?.name || ticket.authorEmail || ''),
+          createdByEmail: String(ticket.authorEmail || author?.email || '').toLowerCase(),
+          createdById: author?.id ? Number(author.id) : null,
+          createdAt: this.toIsoDate(ticket.createdAt),
+          dueDate: this.toIsoDate(ticket.updatedAt),
+          comments: [],
+          history: [{
+            action: 'Ticket cargado',
+            changedBy: String(author?.username || author?.name || 'Sistema'),
+            createdAt: ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : new Date().toLocaleString(),
+          }],
+        } as TicketView;
+      })
+      .sort((left: TicketView, right: TicketView) => right.id - left.id);
   }
 
   async createTicket(input: TicketSaveInput): Promise<TicketView> {
-    const catalogs = await this.loadCatalogs();
-    const created = await this.supabaseService.createTicket({
-      grupo_id: input.groupId,
-      titulo: input.title.trim(),
-      descripcion: input.description.trim() || null,
-      autor_id: input.authorId,
-      asignado_id: input.assignedToId,
-      estado_id: this.resolveStateId(input.status, catalogs.states),
-      prioridad_id: this.resolvePriorityId(input.priority, catalogs.priorities),
-      fecha_final: input.dueDate || null,
-    });
+    const [users, groups] = await Promise.all([
+      this.getUsers(),
+      this.getGroups(),
+    ]);
+    const author = users.find((user: any) => Number(user.id) === Number(input.authorId));
+    const assignee = users.find((user: any) => Number(user.id) === Number(input.assignedToId));
 
-    const createdId = created?.[0]?.id;
-    if (!createdId) {
-      throw new Error('No se pudo crear el ticket en la base de datos.');
-    }
+    const response = await firstValueFrom(this.http.post<any>(`${API_URL}/tickets-ms/tickets`, {
+      title: input.title.trim(),
+      description: input.description.trim(),
+      groupId: input.groupId,
+      authorEmail: String(author?.email || '').toLowerCase(),
+      assignedEmail: String(assignee?.email || author?.email || '').toLowerCase(),
+      status: this.mapStatusToApi(input.status),
+      priority: this.mapPriorityToApi(input.priority),
+    }));
 
-    return this.loadTicketById(createdId);
+    const created = Array.isArray(response?.data) ? response.data[0] : null;
+    const group = groups.find((item: any) => Number(item.id) === Number(input.groupId));
+
+    return {
+      id: Number(created?.id || 0),
+      groupId: Number(created?.groupId || input.groupId),
+      groupName: String(group?.name || `Grupo ${input.groupId}`),
+      title: String(created?.title || input.title),
+      description: String(created?.description || input.description),
+      priority: this.mapPriorityFromDb(created?.priority || input.priority),
+      status: this.mapStatusFromDb(created?.status || input.status),
+      assignedTo: String(assignee?.username || assignee?.name || assignee?.email || ''),
+      assignedToEmail: String(assignee?.email || '').toLowerCase(),
+      assignedToId: assignee?.id ? Number(assignee.id) : null,
+      createdBy: String(author?.username || author?.name || author?.email || ''),
+      createdByEmail: String(author?.email || '').toLowerCase(),
+      createdById: author?.id ? Number(author.id) : null,
+      createdAt: this.toIsoDate(created?.createdAt || new Date().toISOString()),
+      dueDate: this.toIsoDate(created?.updatedAt || input.dueDate),
+      comments: [],
+      history: [],
+    };
   }
 
   async updateTicket(input: TicketSaveInput): Promise<TicketView> {
@@ -107,126 +186,113 @@ export class TicketDataService {
       throw new Error('Falta el id del ticket a actualizar.');
     }
 
-    const catalogs = await this.loadCatalogs();
-    await this.supabaseService.updateTicket(input.ticketId, {
-      titulo: input.title.trim(),
-      descripcion: input.description.trim() || null,
-      asignado_id: input.assignedToId,
-      estado_id: this.resolveStateId(input.status, catalogs.states),
-      prioridad_id: this.resolvePriorityId(input.priority, catalogs.priorities),
-      fecha_final: input.dueDate || null,
-    });
+    const users = await this.getUsers();
+    const assignee = users.find((user: any) => Number(user.id) === Number(input.assignedToId));
 
-    return this.loadTicketById(input.ticketId);
+    const response = await firstValueFrom(this.http.patch<any>(`${API_URL}/tickets-ms/tickets/${input.ticketId}`, {
+      title: input.title.trim(),
+      description: input.description.trim(),
+      assignedEmail: String(assignee?.email || '').toLowerCase(),
+      status: this.mapStatusToApi(input.status),
+      priority: this.mapPriorityToApi(input.priority),
+      dueDate: input.dueDate,
+    }));
+
+    const updated = Array.isArray(response?.data) ? response.data[0] : null;
+    const all = await this.loadTickets();
+    return all.find((ticket) => ticket.id === Number(updated?.id || input.ticketId)) || this.loadTicketById(input.ticketId);
+  }
+
+  async updateTicketStatus(ticketId: number, status: TicketView['status']): Promise<void> {
+    await firstValueFrom(this.http.patch<any>(`${API_URL}/tickets-ms/tickets/${ticketId}/status`, {
+      status: this.mapStatusToApi(status),
+    }));
   }
 
   async addComment(ticketId: number, authorId: number, message: string): Promise<void> {
-    await this.supabaseService.createComentario({
-      ticket_id: ticketId,
-      autor_id: authorId,
-      contenido: message.trim(),
-    });
+    await firstValueFrom(this.http.post<any>(`${API_URL}/tickets-ms/tickets/${ticketId}/comments`, {
+      authorId,
+      message: message.trim(),
+    }));
   }
 
   async loadTicketById(ticketId: number): Promise<TicketView> {
-    const tickets = await this.loadTickets();
-    const target = tickets.find((ticket) => ticket.id === ticketId);
-    if (!target) {
+    const [ticketResponse, commentsResponse, groups, users] = await Promise.all([
+      firstValueFrom(this.http.get<any>(`${API_URL}/tickets-ms/tickets/${ticketId}`)),
+      firstValueFrom(this.http.get<any>(`${API_URL}/tickets-ms/tickets/${ticketId}/comments`)),
+      this.getGroups(),
+      this.getUsers(),
+    ]);
+
+    const ticket = Array.isArray(ticketResponse?.data) ? ticketResponse.data[0] : null;
+    if (!ticket) {
       throw new Error('No se pudo recargar el ticket solicitado.');
     }
-    return target;
+
+    const comments = Array.isArray(commentsResponse?.data) ? commentsResponse.data : [];
+    const usersByEmail = new Map<string, any>(users.map((user: any) => [String(user.email || '').toLowerCase(), user]));
+    const group = groups.find((item: any) => Number(item.id) === Number(ticket.groupId));
+    const author = usersByEmail.get(String(ticket.authorEmail || '').toLowerCase());
+    const assignee = usersByEmail.get(String(ticket.assignedEmail || '').toLowerCase());
+
+    return {
+      id: Number(ticket.id),
+      groupId: Number(ticket.groupId),
+      groupName: String(group?.name || `Grupo ${ticket.groupId}`),
+      title: String(ticket.title || ''),
+      description: String(ticket.description || ''),
+      priority: this.mapPriorityFromDb(ticket.priority),
+      status: this.mapStatusFromDb(ticket.status),
+      assignedTo: String(assignee?.username || assignee?.name || ticket.assignedEmail || ''),
+      assignedToEmail: String(ticket.assignedEmail || assignee?.email || '').toLowerCase(),
+      assignedToId: assignee?.id ? Number(assignee.id) : null,
+      createdBy: String(author?.username || author?.name || ticket.authorEmail || ''),
+      createdByEmail: String(ticket.authorEmail || author?.email || '').toLowerCase(),
+      createdById: author?.id ? Number(author.id) : null,
+      createdAt: this.toIsoDate(ticket.createdAt),
+      dueDate: this.toIsoDate(ticket.updatedAt),
+      comments: comments.map((comment: any) => ({
+        id: Number(comment.id),
+        author: String(comment.author || 'Usuario'),
+        authorId: comment.authorId ? Number(comment.authorId) : null,
+        message: String(comment.message || ''),
+        createdAt: String(comment.createdAt ? new Date(comment.createdAt).toLocaleString() : new Date().toLocaleString()),
+      })),
+      history: [
+        {
+          action: 'Ticket creado',
+          changedBy: String(author?.username || author?.name || 'Sistema'),
+          createdAt: ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : new Date().toLocaleString(),
+        },
+        ...comments.map((comment: any) => ({
+          action: 'Comentario agregado',
+          changedBy: String(comment.author || 'Usuario'),
+          createdAt: String(comment.createdAt ? new Date(comment.createdAt).toLocaleString() : new Date().toLocaleString()),
+        })),
+      ],
+    };
   }
 
   async loadAssignableUsers(groupId?: number): Promise<Array<{ label: string; value: number | null }>> {
-    const [users, members] = await Promise.all([
-      this.supabaseService.getUsuarios(),
-      typeof groupId === 'number' ? this.supabaseService.getMiembrosByGrupo(groupId) : Promise.resolve(null),
+    const [users, groups] = await Promise.all([
+      this.getUsers(),
+      this.getGroups(),
     ]);
 
-    const allowedIds = new Set<number>((members ?? []).map((member: any) => member.usuario_id as number));
-    const filteredUsers = typeof groupId === 'number'
-      ? (users ?? []).filter((user: any) => allowedIds.has(user.id))
-      : (users ?? []);
+    let filteredUsers = users;
+    if (typeof groupId === 'number') {
+      const selectedGroup = groups.find((group: any) => Number(group.id) === groupId);
+      const memberEmails = new Set<string>((selectedGroup?.users || []).map((user: any) => String(user.email || '').toLowerCase()));
+      filteredUsers = users.filter((user: any) => memberEmails.has(String(user.email || '').toLowerCase()));
+    }
 
     return [
       { label: 'Sin asignar', value: null },
-      ...(filteredUsers.map((user: any) => ({
-        label: user.username ?? user.nombre_completo ?? user.email,
-        value: user.id,
-      }))),
-    ];
-  }
-
-  private async loadCatalogs(): Promise<{ states: any[]; priorities: any[] }> {
-    const [states, priorities] = await Promise.all([
-      this.supabaseService.getEstados(),
-      this.supabaseService.getPrioridades(),
-    ]);
-
-    return {
-      states: states ?? [],
-      priorities: priorities ?? [],
-    };
-  }
-
-  private mapTicket(
-    ticket: any,
-    groupsById: Map<number, any>,
-    usersById: Map<number, any>,
-    statesById: Map<number, any>,
-    prioritiesById: Map<number, any>,
-    comments: TicketCommentView[],
-  ): TicketView {
-    const group = groupsById.get(ticket.grupo_id);
-    const author = usersById.get(ticket.autor_id);
-    const assignee = usersById.get(ticket.asignado_id);
-    const state = statesById.get(ticket.estado_id);
-    const priority = prioritiesById.get(ticket.prioridad_id);
-
-    const createdAt = this.toIsoDate(ticket.creado_en);
-    const history: TicketHistoryEntryView[] = [
-      {
-        action: 'Ticket creado',
-        changedBy: author?.username ?? author?.nombre_completo ?? 'Sistema',
-        createdAt: ticket.creado_en ? new Date(ticket.creado_en).toLocaleString() : '',
-      },
-      ...comments.map((comment) => ({
-        action: 'Comentario agregado',
-        changedBy: comment.author,
-        createdAt: comment.createdAt,
+      ...filteredUsers.map((user: any) => ({
+        label: user.username || user.name || user.email,
+        value: Number(user.id),
       })),
     ];
-
-    return {
-      id: ticket.id,
-      groupId: ticket.grupo_id,
-      groupName: group?.nombre ?? `Grupo ${ticket.grupo_id}`,
-      title: ticket.titulo ?? '',
-      description: ticket.descripcion ?? '',
-      priority: this.mapPriorityFromDb(priority?.nombre),
-      status: this.mapStatusFromDb(state?.nombre),
-      assignedTo: assignee?.username ?? assignee?.nombre_completo ?? '',
-      assignedToId: assignee?.id ?? null,
-      createdBy: author?.username ?? author?.nombre_completo ?? '',
-      createdById: author?.id ?? null,
-      createdAt,
-      dueDate: this.toIsoDate(ticket.fecha_final),
-      comments,
-      history,
-    };
-  }
-
-  private mapComments(comments: any[], users: any[]): TicketCommentView[] {
-    const usersById = new Map<number, any>(users.map((user: any) => [user.id, user]));
-    return comments
-      .map((comment: any) => ({
-        id: comment.id,
-        author: usersById.get(comment.autor_id)?.username ?? usersById.get(comment.autor_id)?.nombre_completo ?? 'Usuario',
-        authorId: comment.autor_id ?? null,
-        message: comment.contenido ?? '',
-        createdAt: comment.creado_en ? new Date(comment.creado_en).toLocaleString() : '',
-      }))
-      .sort((left, right) => right.id - left.id);
   }
 
   private mapStatusFromDb(value: string | undefined): TicketView['status'] {
@@ -234,8 +300,10 @@ export class TicketDataService {
       case 'en progreso':
         return 'En Progreso';
       case 'completado':
+      case 'hecho':
         return 'Hecho';
       case 'cancelado':
+      case 'bloqueado':
         return 'Bloqueado';
       case 'pendiente':
       default:
@@ -252,39 +320,10 @@ export class TicketDataService {
       case 'baja':
         return 'Baja';
       case 'normal':
+      case 'media':
       default:
         return 'Media';
     }
-  }
-
-  private resolveStateId(status: TicketView['status'], states: any[]): number {
-    const targetName = ({
-      Pendiente: 'Pendiente',
-      'En Progreso': 'En Progreso',
-      Hecho: 'Completado',
-      Bloqueado: 'Cancelado',
-    } as const)[status];
-
-    const match = states.find((state: any) => (state.nombre ?? '').toLowerCase() === targetName.toLowerCase());
-    if (!match?.id) {
-      throw new Error(`No existe el estado ${targetName} en la base de datos.`);
-    }
-    return match.id;
-  }
-
-  private resolvePriorityId(priority: TicketView['priority'], priorities: any[]): number {
-    const targetName = ({
-      Urgente: 'Urgente',
-      Alta: 'Alta',
-      Media: 'Normal',
-      Baja: 'Baja',
-    } as const)[priority];
-
-    const match = priorities.find((item: any) => (item.nombre ?? '').toLowerCase() === targetName.toLowerCase());
-    if (!match?.id) {
-      throw new Error(`No existe la prioridad ${targetName} en la base de datos.`);
-    }
-    return match.id;
   }
 
   private toIsoDate(value: string | null | undefined): string {
@@ -301,5 +340,33 @@ export class TicketDataService {
       return '';
     }
     return date.toISOString().split('T')[0];
+  }
+
+  private mapStatusToApi(value: TicketView['status']): string {
+    switch (value) {
+      case 'Hecho':
+        return 'Completado';
+      case 'Bloqueado':
+        return 'Cancelado';
+      case 'En Progreso':
+        return 'En Progreso';
+      case 'Pendiente':
+      default:
+        return 'Pendiente';
+    }
+  }
+
+  private mapPriorityToApi(value: TicketView['priority']): string {
+    switch (value) {
+      case 'Media':
+        return 'Normal';
+      case 'Urgente':
+        return 'Urgente';
+      case 'Alta':
+        return 'Alta';
+      case 'Baja':
+      default:
+        return 'Baja';
+    }
   }
 }

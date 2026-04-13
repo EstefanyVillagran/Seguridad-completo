@@ -1,105 +1,21 @@
 <div class="sidebar p-shadow-2">
-  <!-- Header del sidebar -->
   <div class="sidebar-header text-center mb-4">
     <i class="pi pi-user" style="font-size:2rem; color:#3b82f6;"></i>
     <div class="mt-1 font-bold">{{ currentUsername }}</div>
     <small class="text-muted">Sesión activa</small>
   </div>
 
-  <!-- NAVEGACIÓN PRINCIPAL -->
-  <div class="nav-section">
-    <h4 class="nav-section-title">Principal</h4>
-    <button
-      pButton
-      label="Home"
-      icon="pi pi-home"
-      (click)="goToHome()"
-      class="w-full mb-2 p-button-rounded p-button-text"
-      pTooltip="Volver a la lista de grupos"
-      tooltipPosition="right"
-    ></button>
-
-    <button
-      pButton
-      label="Mi Perfil"
-      icon="pi pi-user"
-      routerLink="/profile"
-      class="w-full mb-3 p-button-rounded p-button-text"
-      pTooltip="Gestiona tu información personal"
-      tooltipPosition="right"
-    ></button>
-  </div>
-
-  <hr style="margin: 1rem 0; border-color: #e5e7eb" />
-
-  <!-- CONTEXTO DEL GRUPO (si está seleccionado) -->
   <div *ngIf="selectedGroup" class="group-context">
     <h4 class="nav-section-title">{{ selectedGroup.name }}</h4>
     <p class="group-model-info">
       <i class="pi pi-folder-open"></i> Espacio seleccionado
     </p>
-
-    <ng-container *ngIf="hasGroupOrUserAccess">
-      <div class="nav-section">
-        <h5 class="nav-subsection-title">Administración</h5>
-
-        <button
-          *ngIf="canEditSelectedGroup"
-          pButton
-          label="Config. Grupo"
-          icon="pi pi-sliders-h"
-          routerLink="/groups"
-          class="w-full mb-2 p-button-rounded p-button-text p-button-sm"
-          pTooltip="Editar grupo, miembros y configuración"
-          tooltipPosition="right"
-        ></button>
-
-        <button
-          *ifHasPermission="'user:view'"
-          pButton
-          label="Gestión Usuarios"
-          icon="pi pi-user-multiple"
-          routerLink="/users"
-          class="w-full mb-3 p-button-rounded p-button-text p-button-sm"
-          pTooltip="Crear, editar y gestionar permisos de usuarios"
-          tooltipPosition="right"
-        ></button>
-      </div>
-    </ng-container>
-
-    <hr style="margin: 1rem 0; border-color: #e5e7eb" />
   </div>
 
-  <!-- NAVEGACIÓN SECUNDARIA (Grupos, Usuarios si no hay grupo seleccionado) -->
-  <div *ngIf="!selectedGroup && hasQuickAccess" class="nav-section">
-    <h4 class="nav-section-title">Acceso Rápido</h4>
-
-    <button
-      *ifHasPermission="'group:view'"
-      pButton
-      label="Mis Grupos"
-      icon="pi pi-users"
-      routerLink="/home"
-      class="w-full mb-2 p-button-rounded p-button-text"
-      pTooltip="Ver mis grupos de trabajo"
-      tooltipPosition="right"
-    ></button>
-
-    <button
-      *ifHasPermission="'user:view'"
-      pButton
-      label="Usuarios"
-      icon="pi pi-user-multiple"
-      routerLink="/users"
-      class="w-full mb-3 p-button-rounded p-button-text"
-      pTooltip="Gestión global de usuarios"
-      tooltipPosition="right"
-    ></button>
-
-    <hr style="margin: 1rem 0; border-color: #e5e7eb" />
+  <div class="menu-wrapper">
+    <p-panelMenu [model]="menuItems"></p-panelMenu>
   </div>
 
-  <!-- Botón de cierre de sesión -->
   <button
     pButton
     label="Cerrar Sesión"
@@ -109,7 +25,6 @@
     class="w-full p-button-rounded mb-4"
   ></button>
 
-  <!-- Footer opcional -->
   <div class="sidebar-footer text-center mt-4 text-sm text-muted">
     <i class="pi pi-info-circle"></i> PMS v1.0.0
   </div>

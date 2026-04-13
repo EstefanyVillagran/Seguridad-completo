@@ -84,6 +84,74 @@
 	font-size: 1rem;
 	color: #0f172a;
 	margin: 1rem 0 0.65rem;
+
+.actions-cell {
+	display: flex;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+}
+
+/* Fila de preview de permisos */
+.perms-preview-row td {
+	background: #f8fafc;
+	border-top: none !important;
+}
+
+.perms-preview-cell {
+	padding: 0.3rem 0.75rem 0.5rem !important;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	align-items: center;
+}
+
+.perms-preview-label {
+	font-size: 0.75rem;
+	color: #64748b;
+	margin-right: 0.25rem;
+}
+
+.perm-badge {
+	background: #e0e7ff;
+	color: #3730a3;
+	font-size: 0.7rem;
+	font-weight: 600;
+	padding: 0.15rem 0.5rem;
+	border-radius: 6px;
+}
+
+/* Diálogo de permisos */
+.perms-dialog-hint {
+	font-size: 0.9rem;
+	color: #475569;
+	margin-bottom: 1rem;
+}
+
+.perms-checkbox-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.perm-row {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.perm-row label {
+	font-size: 0.9rem;
+	color: #1e293b;
+	cursor: pointer;
+}
+
+.perm-row code {
+	font-size: 0.75rem;
+	color: #64748b;
+	background: #f1f5f9;
+	padding: 0.1rem 0.35rem;
+	border-radius: 4px;
+}
 }
 
 .nivel-badge {

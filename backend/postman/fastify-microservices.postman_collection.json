@@ -12,11 +12,11 @@
           { "key": "Content-Type", "value": "application/json" }
         ],
         "url": {
-          "raw": "http://localhost:3000/users-ms/login",
+          "raw": "http://localhost:3000/users-ms/auth/login",
           "protocol": "http",
           "host": ["localhost"],
           "port": "3000",
-          "path": ["users-ms", "login"]
+          "path": ["users-ms", "auth", "login"]
         },
         "body": {
           "mode": "raw",
@@ -45,11 +45,11 @@
           { "key": "Content-Type", "value": "application/json" }
         ],
         "url": {
-          "raw": "http://localhost:3000/users-ms/users/register",
+          "raw": "http://localhost:3000/users-ms/auth/register",
           "protocol": "http",
           "host": ["localhost"],
           "port": "3000",
-          "path": ["users-ms", "users", "register"]
+          "path": ["users-ms", "auth", "register"]
         },
         "body": {
           "mode": "raw",

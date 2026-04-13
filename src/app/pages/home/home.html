@@ -51,7 +51,7 @@
   <!-- Header del Dashboard -->
   <div class="dashboard-header">
     <div class="dashboard-title-row">
-      <h2>Dashboard: {{ selectedGroup.name }}</h2>
+      <h1>Dashboard: {{ selectedGroup.name }}</h1>
 
     </div>
     <div class="dashboard-actions">
@@ -59,7 +59,7 @@
         <span class="view-switch-label" [class.active]="currentView === 'kanban'">Kanban</span>
         <p-toggleswitch
           [ngModel]="currentView === 'list'"
-          (ngModelChange)="currentView = $event ? 'list' : 'kanban'"
+          (ngModelChange)="openTicketWorkspace($event ? 'list' : 'kanban')"
         ></p-toggleswitch>
         <span class="view-switch-label" [class.active]="currentView === 'list'">Lista</span>
       </div>
@@ -72,7 +72,7 @@
         (click)="clearSelectedGroup()">
       </button>
       <button
-        *ifHasPermission="'ticket:add'"
+        *ifHasPermission="'tickets:add'"
         pButton
         label="Crear Ticket"
         icon="pi pi-plus"
@@ -107,6 +107,74 @@
       <div class="status-icon">
         <i class="pi pi-ban"></i>
       </div>
+    </p-card>
+  </div>
+
+  <div *ngIf="currentView === 'kanban'" class="ticket-summary priority-summary">
+    <p-card header="Prioridad Alta" subheader="{{ highPriorityCount }} tickets" styleClass="status-card priority-high">
+      <div class="status-icon">
+        <i class="pi pi-angle-double-up"></i>
+      </div>
+    </p-card>
+    <p-card header="Prioridad Media" subheader="{{ mediumPriorityCount }} tickets" styleClass="status-card priority-medium">
+      <div class="status-icon">
+        <i class="pi pi-minus-circle"></i>
+      </div>
+    </p-card>
+    <p-card header="Prioridad Baja" subheader="{{ lowPriorityCount }} tickets" styleClass="status-card priority-low">
+      <div class="status-icon">
+        <i class="pi pi-angle-double-down"></i>
+      </div>
+    </p-card>
+  </div>
+
+  <div class="charts-grid" *ngIf="currentView === 'kanban'">
+    <p-card>
+      <ng-template pTemplate="title">Tickets por Estado</ng-template>
+      <div class="chart-wrap">
+        <p-chart type="doughnut" [data]="statusChartData" [options]="chartOptions"></p-chart>
+      </div>
+    </p-card>
+
+    <p-card>
+      <ng-template pTemplate="title">Tickets por Prioridad</ng-template>
+      <div class="chart-wrap">
+        <p-chart type="bar" [data]="priorityChartData" [options]="chartOptions"></p-chart>
+      </div>
+    </p-card>
+  </div>
+
+  <div class="group-summary" *ngIf="groupSummaries.length > 1">
+    <p-card>
+      <ng-template pTemplate="title">Resumen por Grupo</ng-template>
+      <p-table
+        [value]="groupSummaries"
+        [tableStyle]="{ 'min-width': '52rem' }"
+        [paginator]="true"
+        [rows]="5"
+        [rowsPerPageOptions]="[5, 10]"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Grupo</th>
+            <th>Total</th>
+            <th>Pendiente</th>
+            <th>En Progreso</th>
+            <th>Hecho</th>
+            <th>Bloqueado</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-row>
+          <tr>
+            <td>{{ row.groupName }}</td>
+            <td>{{ row.total }}</td>
+            <td>{{ row.pending }}</td>
+            <td>{{ row.inProgress }}</td>
+            <td>{{ row.done }}</td>
+            <td>{{ row.blocked }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
     </p-card>
   </div>
 
@@ -236,7 +304,13 @@
       <ng-template pTemplate="title">
         Tickets Asignados a Ti ({{ assignedTickets.length }})
       </ng-template>
-      <p-table [value]="filteredAssignedTickets" [tableStyle]="{ 'min-width': '35rem' }">
+      <p-table
+        [value]="filteredAssignedTickets"
+        [tableStyle]="{ 'min-width': '35rem' }"
+        [paginator]="true"
+        [rows]="8"
+        [rowsPerPageOptions]="[5, 8, 15]"
+      >
         <ng-template pTemplate="header">
           <tr>
             <th>ID</th>
@@ -270,7 +344,13 @@
       <ng-template pTemplate="title">
         Tickets Recientes ({{ totalTickets }} en total)
       </ng-template>
-      <p-table [value]="filteredRecentTickets" [tableStyle]="{ 'min-width': '50rem' }">
+      <p-table
+        [value]="filteredRecentTickets"
+        [tableStyle]="{ 'min-width': '50rem' }"
+        [paginator]="true"
+        [rows]="8"
+        [rowsPerPageOptions]="[5, 8, 15]"
+      >
         <ng-template pTemplate="header">
           <tr>
             <th>ID</th>

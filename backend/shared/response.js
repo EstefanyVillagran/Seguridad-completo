@@ -10,18 +10,18 @@ function toDataArray(payload) {
   return [payload];
 }
 
-function success(statusCode, intOperationCode, payload) {
+function success(statusCode, intOpCode, payload) {
   return {
     statusCode,
-    intOperationCode,
+    intOpCode,
     data: toDataArray(payload),
   };
 }
 
-function failure(statusCode, intOperationCode, message, extra) {
+function failure(statusCode, intOpCode, message, extra) {
   return {
     statusCode,
-    intOperationCode,
+    intOpCode,
     data: [
       {
         message,

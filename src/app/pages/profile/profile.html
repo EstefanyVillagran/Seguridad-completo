@@ -104,6 +104,59 @@
     </div>
   </p-card>
 
+  <p-card class="password-card">
+    <ng-template pTemplate="title">Cambiar contraseña</ng-template>
+    <ng-template pTemplate="subtitle">Protege tu cuenta actualizando tus credenciales</ng-template>
+
+    <div class="password-grid">
+      <div class="form-group">
+        <label>Contraseña actual</label>
+        <input
+          pInputText
+          type="password"
+          [(ngModel)]="currentPassword"
+          class="form-input"
+          autocomplete="current-password"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>Nueva contraseña</label>
+        <input
+          pInputText
+          type="password"
+          [(ngModel)]="newPassword"
+          class="form-input"
+          autocomplete="new-password"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>Confirmar nueva contraseña</label>
+        <input
+          pInputText
+          type="password"
+          [(ngModel)]="confirmPassword"
+          class="form-input"
+          autocomplete="new-password"
+        />
+      </div>
+    </div>
+
+    <div class="action-buttons">
+      <button
+        pButton
+        type="button"
+        label="Actualizar contraseña"
+        icon="pi pi-lock"
+        [disabled]="savingPassword"
+        [loading]="savingPassword"
+        (click)="changePassword()"
+        class="p-button-primary"
+      ></button>
+    </div>
+  </p-card>
+
   <p-card class="permissions-card">
     <ng-template pTemplate="title">Mis permisos</ng-template>
     <ng-template pTemplate="subtitle">Desglose entre permisos propios y permisos heredados por grupo</ng-template>

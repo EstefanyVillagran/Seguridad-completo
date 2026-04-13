@@ -41,3 +41,10 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Environment files
+.env
+backend/.env
+backend/.env.docker
+!.env.example
+!backend/.env.example

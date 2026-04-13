@@ -10,7 +10,7 @@ import { PermissionsService } from '../services/permissions-state.service';
  * - Soporta verificación de un permiso o múltiples (AND/OR)
  */
 @Directive({
-  selector: '[ifHasPermission]',
+  selector: '[ifHasPermission],[appHasPermission]',
   standalone: true,
 })
 export class HasPermissionDirective implements OnInit, OnDestroy {
@@ -26,7 +26,19 @@ export class HasPermissionDirective implements OnInit, OnDestroy {
   }
 
   @Input()
+  set appHasPermission(permissions: string | string[]) {
+    this.permissions = Array.isArray(permissions) ? permissions : [permissions];
+    this.updateView();
+  }
+
+  @Input()
   set ifHasPermissionOp(op: 'AND' | 'OR') {
+    this.logicalOp = op;
+    this.updateView();
+  }
+
+  @Input()
+  set appHasPermissionOp(op: 'AND' | 'OR') {
     this.logicalOp = op;
     this.updateView();
   }

@@ -39,6 +39,18 @@
   padding-bottom: 1.5rem;
 }
 
+.brand-badge {
+  border: 0;
+  cursor: pointer;
+  background: #f54927;
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
 .header-icon {
   font-size: 2.5rem;
   color: var(--accent-color);
@@ -46,11 +58,17 @@
   margin-bottom: 0.5rem;
 }
 
-.card-header h2 {
+.card-header h1 {
   font-size: 1.75rem;
   font-weight: 700;
   color: #1f2937;
   margin: 0;
+}
+
+.change-password-title {
+  font-size: 1.25rem;
+  color: #0f172a;
+  margin: 0 0 1rem;
 }
 
 /* colorful header background */
@@ -184,7 +202,7 @@
     border-radius: 12px;
   }
 
-  .card-header h2 {
+  .card-header h1 {
     font-size: 1.5rem;
   }
 

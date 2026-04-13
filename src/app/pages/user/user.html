@@ -1,7 +1,7 @@
 <p-toast></p-toast>
 
 <div class="card fade-in">
-  <h2 class="mb-3">Gestión de Usuarios</h2>
+  <h1 class="mb-3">Gestión de Usuarios</h1>
   <p class="mb-4">Administra usuarios y permisos del sistema.</p>
 
   <div class="flex gap-2 mb-3">
@@ -160,8 +160,9 @@
         [(ngModel)]="selectedGroupIdForPermission"
         placeholder="Selecciona un grupo"
         styleClass="permission-select"
+        appendTo="body"
       ></p-select>
-      <button pButton icon="pi pi-plus" label="Agregar grupo" (click)="addGroupToPermissions()"></button>
+      <button pButton type="button" icon="pi pi-plus" label="Agregar grupo" (click)="addGroupToPermissions()"></button>
     </div>
 
     <div class="permissions-list">
@@ -186,8 +187,9 @@
             [(ngModel)]="row.selectedPermissionOption"
             placeholder="Selecciona un permiso"
             styleClass="permission-select"
+            appendTo="body"
           ></p-select>
-          <button pButton icon="pi pi-plus" label="Agregar" (click)="addPermissionToGroup(row.groupId)"></button>
+          <button pButton type="button" icon="pi pi-plus" label="Agregar" (click)="addPermissionToGroup(row.groupId)"></button>
         </div>
 
         <div class="permission-badges">
